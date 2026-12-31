@@ -23,6 +23,7 @@ namespace {
 namespace fs = std::filesystem;
 namespace App = Glassier::App;
 
+constexpr double kTitleBar = 52.0;
 const std::vector<Glassier::Platform::FileKind> kDocument{{"Icon Composer Document", {"icon"}}}, kPng{{"PNG", {"png"}}};
 
 fs::path PathOf(const std::string& name) { return {std::u8string(name.begin(), name.end())}; }
@@ -69,8 +70,9 @@ void SaveDocumentAs(const Desk& desk, std::function<void()> then) {
     const std::string name = desk.editor->Name() + (desk.editor->file.empty() ? "" : " copy") + ".icon";
     Choose(desk, [name](std::string* error) { return Glassier::Platform::ChooseFileToSave(name, kDocument, error); }, [desk, then = std::move(then)](const fs::path& file) {
         std::string error;
-        if (!desk.editor->SaveAs(file, &error)) Fail(*desk.editor, error);
-        else if (then) then();
+        if (!desk.editor->SaveAs(file, &error)) return Fail(*desk.editor, error);
+        desk.actions->named();
+        if (then) then();
     });
 }
 
@@ -152,6 +154,7 @@ public:
             Editor& editor = *window->desk.editor;
             if (window->host == nullptr || !editor.file.empty() || editor.history.Edited() || editor.history.CanUndo()) continue;
             editor.Replace(std::move(*document), file);
+            window->desk.actions->named();
             return window->host->Restore(), true;
         }
         return Show(std::move(*document), file, error);
@@ -197,6 +200,9 @@ private:
         };
         actions->close = ask(&Glassier::Platform::WindowHost::RequestClose);
         actions->closeNow = ask(&Glassier::Platform::WindowHost::Close);
+        actions->named = [weak] {
+            if (const std::shared_ptr<Window> there = weak.lock(); there && there->host != nullptr) there->host->SetTitle(there->desk.editor->Name());
+        };
         actions->quit = [this] {
             for (const std::shared_ptr<Window>& each : windows_)
                 if (each->host != nullptr) each->host->RequestClose();
@@ -216,10 +222,13 @@ private:
             application_.Perform([this, weak] { std::erase(windows_, weak.lock()); });
         };
         std::optional<App::WindowContent> content = PrepareEditor(window->desk, assets_, options, error);
+        Glassier::Platform::WindowHost* const before = windows_.empty() ? nullptr : windows_.back()->host;
         windows_.push_back(window);
-        if (content && application_.Open(std::move(options), std::move(*content), error)) return true;
-        windows_.pop_back();
-        return false;
+        if (!content || !application_.Open(std::move(options), std::move(*content), error)) return windows_.pop_back(), false;
+        actions->named();
+        // Under the title bar of the last one.
+        if (before != nullptr && window->host != nullptr) window->host->PlaceBeside(*before, kTitleBar);
+        return true;
     }
 
     fs::path assets_;

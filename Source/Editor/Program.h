@@ -20,6 +20,7 @@ struct Actions {
     std::function<void()> create;                                    // a window over a new document
     std::function<void(const std::filesystem::path&)> open;          // or over a file's
     std::function<void()> close, closeNow, quit;                     // this window, asking first or not; and all of them
+    std::function<void()> named;                                     // the document has another name
     std::function<void(std::function<void()>)> perform;              // on the windows' thread, from any
 };
 
