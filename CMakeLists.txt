@@ -64,6 +64,13 @@ glassier_target_warnings(IconEditor)
 
 glassier_add_program(IconComposer Source/Main.cpp)
 target_link_libraries(IconComposer PRIVATE IconEditor)
+# Its icon is Apple's: taken from the assets when Icon/MakeIcon.py has made it there, and never committed.
+set(ICON_COMPOSER_ICON "${GLASSIER_DIR}/Assets/Applications/Icon Composer.app/Contents/Resources/AppIcon.ico")
+if(WIN32 AND EXISTS "${ICON_COMPOSER_ICON}")
+    enable_language(RC)
+    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/IconComposer.rc" CONTENT "1 ICON \"@ICON_COMPOSER_ICON@\"\n" @ONLY)
+    target_sources(IconComposer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/IconComposer.rc")
+endif()
 
 # What looks at it, for the bench: it stays in the build tree.
 add_executable(IconComposerCheck Source/Check.cpp)
