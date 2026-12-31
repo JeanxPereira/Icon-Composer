@@ -1,0 +1,110 @@
+#include "Editor/Pictures.h"
+
+#include <utility>
+
+namespace IconComposer {
+
+std::shared_ptr<const Glassier::Image> ToImage(const IconPicture& picture) {
+    auto image = std::make_shared<Glassier::Image>(Glassier::Image::Make(picture.side, picture.side));
+    for (std::size_t i = 0; i < picture.rgba.size(); i += 4) {
+        const float alpha = static_cast<float>(picture.rgba[i + 3]) / 255.0f;
+        for (std::size_t channel = 0; channel < 3; ++channel) image->rgba[i + channel] = static_cast<float>(picture.rgba[i + channel]) / 255.0f * alpha;
+        image->rgba[i + 3] = alpha;
+    }
+    return image;
+}
+
+Pictures::Pictures() : thread_([this] { Run(); }) {}
+
+Pictures::~Pictures() {
+    {
+        const std::lock_guard lock(mutex_);
+        ending_ = true;
+    }
+    work_.notify_all();
+    thread_.join();
+}
+
+void Pictures::WhenReady(std::function<void()> told) {
+    const std::lock_guard lock(mutex_);
+    ready_ = std::move(told);
+}
+
+std::shared_ptr<const Glassier::Image> Pictures::Ask(const std::string& name, std::uint64_t version, const Asked& asked, const std::function<std::shared_ptr<const IconDocument>()>& document) {
+    const std::lock_guard lock(mutex_);
+    Place& place = places_[name];
+    if (place.version != version || place.asked != asked) {
+        place.version = version, place.asked = asked;
+        place.wanted = Request{document(), version, asked};
+        work_.notify_one();
+    }
+    return place.image;
+}
+
+std::shared_ptr<const Glassier::Image> Pictures::Of(const std::string& place, const IconDocument& document, std::uint64_t version, const Asked& asked) {
+    return Ask(place, version, asked, [&] {
+        if (!document_ || version_ != version) document_ = std::make_shared<const IconDocument>(document), version_ = version;
+        return document_;
+    });
+}
+
+std::shared_ptr<const Glassier::Image> Pictures::OfAsset(const std::string& name, const Picture& bytes, int side) {
+    Asked asked;
+    asked.side = side, asked.mode = RenderMode::Disabled;
+    // The bytes are never changed: where they are names them.
+    return Ask("~" + name, reinterpret_cast<std::uintptr_t>(bytes.get()), asked, [&] {
+        IconDocument alone = IconDocument::New();
+        alone.icon.properties.Set("fill", Written("none"));
+        Member group = alone.NewMember(), layer = alone.NewMember();
+        layer.properties.Set("image-name", Written(alone.AddPicture(name, bytes)));
+        group.children.push_back(std::move(layer));
+        alone.icon.children.push_back(std::move(group));
+        return std::make_shared<const IconDocument>(std::move(alone));
+    });
+}
+
+std::string Pictures::ErrorOf(const std::string& place) const {
+    const std::lock_guard lock(mutex_);
+    const auto held = places_.find(place);
+    return held != places_.end() ? held->second.error : std::string();
+}
+
+bool Pictures::Settled() const {
+    const std::lock_guard lock(mutex_);
+    if (drawing_) return false;
+    for (const auto& [name, place] : places_)
+        if (place.wanted) return false;
+    return true;
+}
+
+void Pictures::Run() {
+    std::unique_ptr<IconDrawer> drawer;   // made here: it has a device
+    std::unique_lock lock(mutex_);
+    while (true) {
+        auto next = places_.end();
+        work_.wait(lock, [&] {
+            if (ending_) return true;
+            for (next = places_.begin(); next != places_.end() && !next->second.wanted; ++next) {}
+            return next != places_.end();
+        });
+        if (ending_) return;
+        const std::string name = next->first;
+        const Request request = *std::exchange(next->second.wanted, std::nullopt);
+        drawing_ = true;
+        lock.unlock();
+        if (!drawer) drawer = std::make_unique<IconDrawer>();
+        const IconPicture picture = drawer->Draw(*request.document, request.asked);
+        const std::shared_ptr<const Glassier::Image> image = picture.error.empty() ? ToImage(picture) : nullptr;
+        lock.lock();
+        drawing_ = false;
+        Place& place = places_[name];
+        if (image) place.image = image;
+        place.error = picture.error;
+        const std::function<void()> told = ready_;
+        lock.unlock();
+        if (told) told();
+        lock.lock();
+    }
+}
+
+} // namespace IconComposer

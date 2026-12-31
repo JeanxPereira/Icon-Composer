@@ -45,9 +45,29 @@ add_library(IconDrawing STATIC Source/Drawing/IconPicture.cpp)
 target_link_libraries(IconDrawing PUBLIC IconDocument PRIVATE RenderBox)
 glassier_target_warnings(IconDrawing)
 
+# The window of a document.
+add_library(IconEditor STATIC
+    Source/Editor/Backgrounds.cpp
+    Source/Editor/Colors.cpp
+    Source/Editor/Editor.cpp
+    Source/Editor/EditorWindow.cpp
+    Source/Editor/IconCanvas.cpp
+    Source/Editor/Inspector.cpp
+    Source/Editor/LayerSidebar.cpp
+    Source/Editor/Open.cpp
+    Source/Editor/Pictures.cpp
+    Source/Editor/RenditionBar.cpp
+    Source/Editor/Rows.cpp
+    Source/Editor/Toolbar.cpp)
+target_link_libraries(IconEditor PUBLIC IconDrawing GlassierApp)
+glassier_target_warnings(IconEditor)
+
+glassier_add_program(IconComposer Source/Main.cpp)
+target_link_libraries(IconComposer PRIVATE IconEditor)
+
 # What looks at it, for the bench: it stays in the build tree.
 add_executable(IconComposerCheck Source/Check.cpp)
-target_link_libraries(IconComposerCheck PRIVATE IconDrawing GlassierApp)
+target_link_libraries(IconComposerCheck PRIVATE IconEditor)
 glassier_target_warnings(IconComposerCheck)
 
 # ctest --preset windows-release.

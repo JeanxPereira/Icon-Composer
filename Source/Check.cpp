@@ -1,9 +1,14 @@
 // IconComposerCheck --icon <document.icon> <png> [--platform iOS|macOS|watchOS] [--rendition default|dark|tinted-light|tinted-dark|clear-light|clear-dark]
 //   [--side pixels] [--mode off|26|27]: an icon drawn with no window.
+// IconComposerCheck --dump <png> [--open <document.icon>] [--select icon|group|layer] [--pane document] [--background <n>] [--size 1620x960]: the window drawn with no window
+//   (GlassierApp/Dump.h: --do, --settle, --scale, --framed).
 #include "Drawing/IconPicture.h"
+#include "Editor/Open.h"
 
 #include <Glassier/Platform/ImageIo.h>
 #include <GlassierApp/App.h>
+#include <GlassierApp/Dump.h>
+#include <GlassierApp/ViewWindow.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -45,13 +50,31 @@ int DrawIcon(const Glassier::App::Arguments& arguments, const std::filesystem::p
     const IconPicture picture = IconDrawer().Draw(*document, asked);
     for (const std::string& note : picture.notes) std::fprintf(stderr, "%s\n", note.c_str());
     if (!picture.error.empty()) return std::fprintf(stderr, "IconComposerCheck: %s\n", picture.error.c_str()), 1;
-    Glassier::Image image = Glassier::Image::Make(picture.side, picture.side);
-    for (std::size_t i = 0; i < picture.rgba.size(); i += 4) {
-        const float alpha = static_cast<float>(picture.rgba[i + 3]) / 255.0f;
-        for (std::size_t channel = 0; channel < 3; ++channel) image.rgba[i + channel] = static_cast<float>(picture.rgba[i + channel]) / 255.0f * alpha;
-        image.rgba[i + 3] = alpha;
+    return Glassier::SavePng(*ToImage(picture), png.wstring()) ? 0 : 1;
+}
+
+int DumpWindow(const Glassier::App::Arguments& arguments) {
+    std::string error;
+    const std::filesystem::path assets = Glassier::App::FindAssets();
+    const auto fail = [&] { return std::fprintf(stderr, "IconComposerCheck: %s\n", error.c_str()), 1; };
+    std::optional<IconDocument> document;
+    const std::filesystem::path file = arguments.Value("--open").value_or(std::string());
+    if (!file.empty() && !(document = IconDocument::Open(file, &error))) return fail();
+    const Desk desk = MakeDesk(document ? std::move(*document) : IconDocument::New(), file, assets);
+    const std::string select = arguments.Value("--select").value_or("");
+    const Member& icon = desk.editor->Document().icon;
+    if (select == "icon") desk.editor->Select({icon.id});
+    if (select == "group" && !icon.children.empty()) desk.editor->Select({icon.children.front().id});
+    if (arguments.Value("--pane") == "document") desk.editor->pane = InspectorPane::Document;
+    if (const std::optional<std::string> number = arguments.Value("--background")) {
+        const std::vector<Backgrounds::Entry> all = desk.backgrounds->All();
+        if (const std::size_t at = static_cast<std::size_t>(std::atoi(number->c_str())); at >= 1 && at <= all.size()) ShowBackground(*desk.editor, *desk.backgrounds, all[at - 1].file);
     }
-    return Glassier::SavePng(image, png.wstring()) ? 0 : 1;
+    Glassier::App::WindowOptions window = EditorWindowOptions();
+    if (const std::optional<std::string> size = arguments.Value("--size")) window.body = {std::atof(size->c_str()), std::atof(size->c_str() + size->find('x') + 1)};
+    std::optional<Glassier::App::WindowContent> content = Glassier::App::PrepareView(assets, EditorWindow{desk}, {}, window, &error);
+    if (!content) return fail();
+    return Glassier::App::DumpContent(arguments, assets, std::move(*content), window.body, window.program, window.toolbar);
 }
 
 } // namespace
@@ -59,6 +82,7 @@ int DrawIcon(const Glassier::App::Arguments& arguments, const std::filesystem::p
 int main(int argc, char** argv) {
     const Glassier::App::Arguments arguments(argc, argv);
     if (argc > 3 && std::string_view(argv[1]) == "--icon") return DrawIcon(arguments, argv[2], argv[3]);
-    std::fprintf(stderr, "IconComposerCheck --icon <document.icon> <png>\n");
+    if (arguments.Has("--dump")) return DumpWindow(arguments);
+    std::fprintf(stderr, "IconComposerCheck --icon <document.icon> <png> | --dump <png>\n");
     return 2;
 }
