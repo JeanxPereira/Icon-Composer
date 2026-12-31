@@ -1,19 +1,15 @@
-build/
-out/
-.cache/
-compile_commands.json
+/Build/
 
-# The DMG is the corpus, not source. References/ has its own .gitignore for the
-# rest of the corpus; this catches an image dropped at the root.
+# Kept on the disk and never committed: Apple's files, and the documents of others the reader is tried on.
+/References/
 *.dmg
 *.img
 
-# Python
-__pycache__/
-*.pyc
+# What the program before this one left.
+/build/
+/ui/
+/imgui.ini
 
-# Worktrees que o harness cria para agentes paralelos.
 .claude/
-
-# O layout que o ImGui grava ao lado de onde o editor foi aberto.
-imgui.ini
+.superpowers/
+__pycache__/

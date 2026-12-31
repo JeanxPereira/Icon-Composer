@@ -1,87 +1,25 @@
 {
-  "version": 6,
+  "version": 8,
   "configurePresets": [
     {
-      "name": "mingw",
-      "generator": "Ninja",
-      "binaryDir": "build/mingw",
+      "name": "windows",
+      "displayName": "Windows - Clang - Ninja Multi-Config",
+      "generator": "Ninja Multi-Config",
+      "binaryDir": "$env{LOCALAPPDATA}/IconComposerBuild",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_CXX_COMPILER": "g++"
-      }
-    },
-    {
-      "name": "mingw-asan",
-      "inherits": "mingw",
-      "binaryDir": "build/mingw-asan",
-      "cacheVariables": {
-        "IC_SANITIZE": "ON"
-      }
-    },
-    {
-      "name": "mingw-b",
-      "inherits": "mingw",
-      "binaryDir": "build/mingw-b"
-    },
-    {
-      "name": "msvc",
-      "generator": "Ninja",
-      "binaryDir": "build/msvc",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_CXX_COMPILER": "cl"
-      }
-    },
-    {
-      "name": "release",
-      "generator": "Ninja",
-      "binaryDir": "build/release",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
-      }
-    },
-    {
-      "name": "mingw-release",
-      "inherits": "mingw",
-      "binaryDir": "build/mingw-release",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
+        "GLASSIER_PROGRAMS_DIR": "$env{LOCALAPPDATA}/Glassier/Apps",
+        "CMAKE_CXX_COMPILER": "C:/Program Files/LLVM/bin/clang++.exe",
+        "CMAKE_RC_COMPILER": "C:/Program Files/LLVM/bin/llvm-rc.exe",
+        "CMAKE_LINKER_TYPE": "LLD"
       }
     }
   ],
   "buildPresets": [
-    {
-      "name": "mingw",
-      "configurePreset": "mingw"
-    },
-    {
-      "name": "mingw-asan",
-      "configurePreset": "mingw-asan"
-    },
-    {
-      "name": "mingw-b",
-      "configurePreset": "mingw-b"
-    },
-    {
-      "name": "msvc",
-      "configurePreset": "msvc"
-    },
-    {
-      "name": "release",
-      "configurePreset": "release"
-    },
-    {
-      "name": "mingw-release",
-      "configurePreset": "mingw-release"
-    }
+    { "name": "windows-debug", "configurePreset": "windows", "configuration": "Debug" },
+    { "name": "windows-release", "configurePreset": "windows", "configuration": "Release" }
   ],
   "testPresets": [
-    {
-      "name": "mingw",
-      "configurePreset": "mingw",
-      "output": {
-        "outputOnFailure": true
-      }
-    }
+    { "name": "windows-release", "configurePreset": "windows", "configuration": "Release", "output": { "outputOnFailure": true } }
   ]
 }
