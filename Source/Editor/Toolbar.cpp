@@ -1,3 +1,5 @@
+#include "Editor/Commands.h"
+#include "Editor/Export.h"
 #include "Editor/Views.h"
 
 #include <Glassier/Components/Button.h>
@@ -133,6 +135,15 @@ struct BackgroundChooser {
     }
 };
 
+// The program's menus in one: the desktop has no menu bar to show them in.
+struct ProgramMenu {
+    Desk desk;
+    State<bool> open = false;
+    Element body() {
+        return SymbolImage("ellipsis"_symbol, 15.0).Frame({.width = 36.0, .height = 36.0}).ContentShape().Overlay(Glassier::Components::MenuArea([desk = desk] { return EveryMenu(desk); }, open)).AccessibilityLabel("Menu").Help("File, Edit, View and Arrange");
+    }
+};
+
 struct GridItem {
     std::shared_ptr<Editor> editor;
     State<bool> open = false;
@@ -164,53 +175,16 @@ struct TitledMenu {
     }
 };
 
-struct PointSize {
-    double points;
-    int least, most;   // its scales
-};
-
-// What each platform draws its icons at.
-std::vector<PointSize> SizesOf(Idiom platform, bool shared) {
-    static constexpr PointSize kIOS[] = {{83.5, 2, 2}, {76, 2, 2}, {68, 2, 2}, {64, 2, 3}, {60, 2, 3}, {40, 2, 3}, {38, 2, 3}, {29, 2, 3}, {20, 2, 3}};
-    static constexpr PointSize kMac[] = {{512, 1, 1}, {256, 1, 2}, {128, 1, 2}, {32, 1, 2}, {16, 1, 2}};
-    static constexpr double kWatch[] = {129, 117, 108, 98, 86, 54, 51, 50, 46, 44, 43.5, 40, 33, 32, 30, 29, 27.5, 24, 22};
-    std::vector<PointSize> sizes;
-    if (platform == Idiom::WatchOS)
-        for (const double points : kWatch) sizes.push_back({points, 2, 2});
-    if (platform == Idiom::IOS || (shared && platform == Idiom::MacOS)) sizes.insert(sizes.end(), std::begin(kIOS), std::end(kIOS));
-    if (platform == Idiom::MacOS || (shared && platform == Idiom::IOS)) sizes.insert(sizes.end(), std::begin(kMac), std::end(kMac));
-    std::ranges::sort(sizes, std::greater(), &PointSize::points);
-    return sizes;
-}
-
-std::string Number(double value) {
-    char text[32];
-    std::snprintf(text, sizeof text, "%g", value);
-    return text;
-}
-
 WindowToolbarItem SizeItem(const std::shared_ptr<Editor>& editor) {
     const Viewer& viewer = editor->viewer;
-    std::vector<MenuItem> items{MenuItem::Header("Size"), {.title = "Full size", .checked = viewer.previewSize == 0.0, .action = [editor] { editor->Look([](Viewer& changed) { changed.previewSize = 0.0, changed.previewScale = 1; }); }}};
-    int least = 1, most = 1;
-    for (const PointSize& size : SizesOf(viewer.platform, editor->SharedSquares())) {
-        if (size.points == viewer.previewSize) least = size.least, most = size.most;
-        items.push_back({.title = Number(size.points) + " pt", .checked = size.points == viewer.previewSize, .action = [editor, size] {
-                             editor->Look([size](Viewer& changed) { changed.previewSize = size.points, changed.previewScale = std::clamp(changed.previewScale, size.least, size.most); });
-                         }});
-    }
-    items.push_back(MenuItem::Separator());
-    items.push_back(MenuItem::Header("Scale"));
-    for (int scale = 1; scale <= 3; ++scale)
-        items.push_back({.title = "@" + std::to_string(scale) + "x", .enabled = scale >= least && scale <= most, .checked = scale == viewer.previewScale, .action = [editor, scale] { editor->Look([scale](Viewer& changed) { changed.previewScale = scale; }); }});
     const std::string title = viewer.previewSize == 0.0 ? "Full size" : Number(viewer.previewSize) + "pt @" + std::to_string(viewer.previewScale) + "x";
-    return Item("size", 104.0, Element(TitledMenu{title, std::move(items), 100.0}).Help("Select preview size"));
+    return Item("size", 104.0, Element(TitledMenu{title, SizeMenu(editor), 100.0}).Help("Select preview size"));
 }
 
 WindowToolbarItem ZoomItem(const std::shared_ptr<Editor>& editor) {
     std::vector<MenuItem> items;
     for (const double zoom : {0.25, 0.5, 1.0, 2.0, 4.0, 8.0})
-        items.push_back({.title = Number(zoom * 100.0) + "%", .checked = zoom == editor->viewer.zoom, .action = [editor, zoom] { editor->Look([zoom](Viewer& changed) { changed.zoom = zoom; }); }});
+        items.push_back({.title = Number(zoom * 100.0) + "%", .checked = zoom == editor->viewer.zoom, .action = [editor, zoom] { editor->ZoomTo(zoom); }});
     return Item("zoom", 80.0, Element(TitledMenu{Number(std::round(editor->viewer.zoom * 1000.0) / 10.0) + "%", std::move(items), 76.0}).Help("Change zoom level"));
 }
 
@@ -218,7 +192,7 @@ WindowToolbarItem ZoomItem(const std::shared_ptr<Editor>& editor) {
 
 std::vector<WindowToolbarItem> CanvasToolbar(const Desk& desk) {
     const std::shared_ptr<Editor>& editor = desk.editor;
-    return {Item("design-generation", 106.0, GenerationPicker(editor)), Item("background", 80.0, Element(BackgroundChooser{editor, desk.backgrounds})), Item("grid", 60.0, Element(GridItem{editor})), SizeItem(editor), ZoomItem(editor)};
+    return {Item("menu", 36.0, Element(ProgramMenu{desk})), Item("design-generation", 106.0, GenerationPicker(editor)), Item("background", 80.0, Element(BackgroundChooser{editor, desk.backgrounds})), Item("grid", 60.0, Element(GridItem{editor})), SizeItem(editor), ZoomItem(editor)};
 }
 
 WindowToolbarItem InspectorToolbar(const Desk& desk) {

@@ -1,6 +1,9 @@
 #include "Editor/Open.h"
 
+#include "Editor/Commands.h"
+
 #include <Glassier/Symbol/SymbolCatalog.h>
+#include <GlassierApp/ViewWindow.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -43,6 +46,17 @@ Glassier::App::WindowOptions EditorWindowOptions() {
     options.program = "Icon Composer";
     options.pictureContent = false;
     return options;
+}
+
+std::optional<Glassier::App::WindowContent> PrepareEditor(const Desk& desk, const std::filesystem::path& assets, Glassier::App::WindowOptions& options, std::string* error) {
+    Glassier::App::ViewOptions view;
+    view.key = [desk](Glassier::Runtime::Key key, Glassier::Runtime::KeyPhase phase, Glassier::Runtime::KeyModifiers held) { return TakeKey(desk, key, phase, held); };
+    options.commands = [desk] { return CommandsOf(desk); };
+    std::optional<Glassier::App::WindowContent> content = Glassier::App::PrepareView(assets, EditorWindow{desk}, std::move(view), options, error);
+    if (content) content->scroll = [desk, scroll = std::move(content->scroll)](const Glassier::Runtime::ScrollEvent& event) {
+        if (!TakeWheel(desk, event) && scroll) scroll(event);
+    };
+    return content;
 }
 
 } // namespace IconComposer

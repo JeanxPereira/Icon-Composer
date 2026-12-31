@@ -7,6 +7,8 @@
 #include <GlassierApp/Window.h>
 
 #include <filesystem>
+#include <optional>
+#include <string>
 
 namespace IconComposer {
 
@@ -14,5 +16,7 @@ namespace IconComposer {
 Desk MakeDesk(IconDocument document, std::filesystem::path file, const std::filesystem::path& assets);
 
 Glassier::App::WindowOptions EditorWindowOptions();
+// The editor as a window's content, with its keys, its wheel and its commands; none with *error when its text cannot be measured.
+std::optional<Glassier::App::WindowContent> PrepareEditor(const Desk& desk, const std::filesystem::path& assets, Glassier::App::WindowOptions& options, std::string* error);
 
 } // namespace IconComposer

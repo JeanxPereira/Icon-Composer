@@ -41,7 +41,7 @@ add_library(IconDocument STATIC
 target_include_directories(IconDocument PUBLIC Source)
 glassier_target_warnings(IconDocument)
 
-add_library(IconDrawing STATIC Source/Drawing/IconPicture.cpp)
+add_library(IconDrawing STATIC Source/Drawing/IconPicture.cpp Source/Drawing/Outline.cpp)
 target_link_libraries(IconDrawing PUBLIC IconDocument PRIVATE RenderBox)
 glassier_target_warnings(IconDrawing)
 
@@ -49,13 +49,16 @@ glassier_target_warnings(IconDrawing)
 add_library(IconEditor STATIC
     Source/Editor/Backgrounds.cpp
     Source/Editor/Colors.cpp
+    Source/Editor/Commands.cpp
     Source/Editor/Editor.cpp
     Source/Editor/EditorWindow.cpp
+    Source/Editor/Export.cpp
     Source/Editor/IconCanvas.cpp
     Source/Editor/Inspector.cpp
     Source/Editor/LayerSidebar.cpp
     Source/Editor/Open.cpp
     Source/Editor/Pictures.cpp
+    Source/Editor/Program.cpp
     Source/Editor/RenditionBar.cpp
     Source/Editor/Rows.cpp
     Source/Editor/Toolbar.cpp)

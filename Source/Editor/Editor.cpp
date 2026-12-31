@@ -1,8 +1,10 @@
 #include "Editor/Editor.h"
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <utility>
 
 namespace IconComposer {
@@ -205,7 +207,7 @@ void Editor::AddGroup() {
     Select({added});
 }
 
-void Editor::AddLayers(std::span<const fs::path> files) {
+std::pair<std::optional<MemberId>, std::size_t> Editor::PlaceForLayers() const {
     const std::vector<const Member*> selected = Selected();
     const Member* group = selected.empty() || selected.front()->id == Document().icon.id ? nullptr : selected.front();
     std::size_t place = 0;
@@ -214,7 +216,11 @@ void Editor::AddLayers(std::span<const fs::path> files) {
         place = static_cast<std::size_t>(std::ranges::find(parent->children, group->id, &Member::id) - parent->children.begin());
         group = parent;
     }
-    const std::optional<MemberId> into = group != nullptr ? std::optional(group->id) : Document().icon.children.empty() ? std::nullopt : std::optional(Document().icon.children.front().id);
+    return {group != nullptr ? std::optional(group->id) : Document().icon.children.empty() ? std::nullopt : std::optional(Document().icon.children.front().id), place};
+}
+
+void Editor::AddLayers(std::span<const fs::path> files) {
+    const auto [into, place] = PlaceForLayers();
     std::vector<std::pair<fs::path, Picture>> pictures;
     for (const fs::path& path : files)
         if (Picture picture = ReadPicture(path)) pictures.emplace_back(path, std::move(picture));
@@ -275,6 +281,217 @@ void Editor::DuplicateSelected() {
         duplicate(document.icon.children);
     });
     Select(std::move(copies));
+}
+
+void Editor::SelectAll() {
+    std::set<MemberId> all;
+    for (const Member& group : Document().icon.children)
+        for (const Member& layer : group.children) all.insert(layer.id);
+    if (!all.empty()) Select(std::move(all));
+}
+
+void Editor::SelectParent() {
+    std::set<MemberId> parents;
+    for (const Member* const member : Selected())
+        if (const Member* const parent = Document().ParentOf(member->id)) parents.insert(parent->id);
+    if (!parents.empty()) Select(std::move(parents));
+}
+
+void Editor::PlaceBy(const std::vector<std::pair<MemberId, Glassier::Point>>& moves, std::string_view name, std::uint64_t gesture) {
+    const Slot slot = Focus(SlotComponent::Idiom, focusesComposition);
+    std::vector<std::pair<MemberId, Position>> places;
+    for (const auto& [id, by] : moves) {
+        const Member& member = *Document().Find(id);
+        // A layer is moved in its group, which may be of another size.
+        const double scale = IsLayer(id) ? Resolve<Position>(*Document().ParentOf(id), "position", Shown()).value_or(Position{}).scale : 1.0;
+        Position place = Resolve<Position>(member, "position", Shown()).value_or(Position{});
+        place.x += by.x / std::max(scale, 1e-3), place.y += by.y / std::max(scale, 1e-3);
+        places.emplace_back(id, place);
+    }
+    if (places.empty()) return;
+    Edit(name, [&](IconDocument& document) {
+        for (const auto& [id, place] : places) SetValue(*document.Find(id), "position", slot, Written(place));
+    }, gesture);
+}
+
+void Editor::MoveBy(Glassier::Point by, std::uint64_t gesture, std::string_view name) {
+    if (Kind() == SelectionKind::None || Kind() == SelectionKind::Icon) return;
+    std::vector<std::pair<MemberId, Glassier::Point>> moves;
+    for (const Member* const member : Selected())
+        if (!IsLayer(member->id) || !selection.contains(Document().ParentOf(member->id)->id)) moves.emplace_back(member->id, by);
+    PlaceBy(moves, name, gesture);
+}
+
+void Editor::Align(const std::vector<Placed>& placed, bool across, double part, std::string_view name) {
+    if (placed.size() < 2) return;
+    double least = 1e18, most = -1e18;
+    for (const Placed& each : placed) {
+        const double from = across ? each.frame.x : each.frame.y;
+        least = std::min(least, from), most = std::max(most, from + (across ? each.frame.width : each.frame.height));
+    }
+    std::vector<std::pair<MemberId, Glassier::Point>> moves;
+    for (const Placed& each : placed) {
+        const double by = std::lerp(least, most, part) - ((across ? each.frame.x : each.frame.y) + part * (across ? each.frame.width : each.frame.height));
+        moves.emplace_back(each.id, across ? Glassier::Point{by, 0.0} : Glassier::Point{0.0, by});
+    }
+    PlaceBy(moves, name, 0);
+}
+
+void Editor::Distribute(std::vector<Placed> placed, bool across, bool middles, std::string_view name) {
+    if (placed.size() < 3) return;
+    const auto length = [&](const Placed& each) { return across ? each.frame.width : each.frame.height; };
+    // Where each is counted from: its beginning for the room between them, else its middle.
+    const auto at = [&](const Placed& each) { return (across ? each.frame.x : each.frame.y) + (middles ? length(each) / 2.0 : 0.0); };
+    std::ranges::stable_sort(placed, {}, at);
+    double taken = 0.0;
+    if (!middles)
+        for (std::size_t i = 0; i + 1 < placed.size(); ++i) taken += length(placed[i]);
+    const double step = (at(placed.back()) - at(placed.front()) - taken) / static_cast<double>(placed.size() - 1);
+    std::vector<std::pair<MemberId, Glassier::Point>> moves;
+    double next = at(placed.front());
+    for (const Placed& each : placed) {
+        const double by = next - at(each);
+        moves.emplace_back(each.id, across ? Glassier::Point{by, 0.0} : Glassier::Point{0.0, by});
+        next += step + (middles ? 0.0 : length(each));
+    }
+    PlaceBy(moves, name, 0);
+}
+
+namespace {
+
+struct Pasteboard {
+    bool groups = false;
+    std::vector<Member> members;
+    std::map<std::string, Picture> pictures;
+    std::optional<Json::Value> style;
+};
+Pasteboard& Board() {
+    static Pasteboard board;
+    return board;
+}
+
+// How a member of a kind looks: neither where it is, whether it shows, nor its picture.
+std::vector<std::string_view> StyleOf(bool icon, bool layer) {
+    if (icon) return {"fill"};
+    if (layer) return {"opacity", "blend-mode", "fill", "glass"};
+    return {"opacity", "blend-mode", "blur-material", "refractivity", "shadow", "translucency", "specular", "lighting"};
+}
+
+// A property's value for all, and its variations'.
+std::array<std::string, 2> KeysOf(std::string_view property) { return {std::string(property), std::string(property) + "-specializations"}; }
+
+} // namespace
+
+void Editor::Copy() const {
+    const SelectionKind kind = Kind();
+    if (kind == SelectionKind::None || kind == SelectionKind::Icon) return;
+    Pasteboard& board = Board();
+    board.groups = kind != SelectionKind::Layers, board.members.clear(), board.pictures.clear();
+    // Their groups, with the pictures they use.
+    IconDocument held;
+    Member loose;
+    for (const Member* const member : Selected()) {
+        if (IsLayer(member->id) == board.groups) continue;
+        board.members.push_back(*member);
+        (board.groups ? held.icon.children : loose.children).push_back(*member);
+    }
+    if (!board.groups) held.icon.children.push_back(std::move(loose));
+    for (const std::string& name : held.UsedPictures())
+        if (const auto there = Document().assets.find(name); there != Document().assets.end()) board.pictures.insert(*there);
+}
+
+void Editor::Cut() {
+    if (Kind() == SelectionKind::None || Kind() == SelectionKind::Icon) return;
+    Copy();
+    RemoveSelected();
+}
+
+bool Editor::CanPaste() { return !Board().members.empty(); }
+
+void Editor::Paste() {
+    const Pasteboard& board = Board();
+    if (board.members.empty()) return;
+    const auto [into, place] = PlaceForLayers();
+    // Groups go over the first one that is selected, or that holds what is.
+    std::size_t over = 0;
+    for (std::size_t i = Document().icon.children.size(); i-- > 0;)
+        if (const Member& group = Document().icon.children[i]; selection.contains(group.id) || std::ranges::any_of(group.children, [&](const Member& layer) { return selection.contains(layer.id); })) over = i;
+    std::set<MemberId> pasted;
+    Edit("Paste", [&](IconDocument& document) {
+        std::map<std::string, std::string> names;
+        for (const auto& [name, picture] : board.pictures) names[name] = document.AddPicture(name, picture);
+        const auto renamed = [&](Member& layer) {
+            for (const Slot slot : SlotsOf(layer, "image-name")) {
+                const auto now = names.find(Read<std::string>(OwnValue(layer, "image-name", slot)).value_or(std::string()));
+                if (now != names.end() && now->second != now->first) SetValue(layer, "image-name", slot, Written(now->second));
+            }
+        };
+        std::vector<Member> copies;
+        for (const Member& member : board.members) {
+            copies.push_back(document.CopyOf(member));
+            pasted.insert(copies.back().id);
+            if (board.groups) std::ranges::for_each(copies.back().children, renamed);
+            else renamed(copies.back());
+        }
+        if (!board.groups && !into) document.icon.children.push_back(document.NewMember());
+        std::vector<Member>& children = board.groups ? document.icon.children : into ? document.Find(*into)->children : document.icon.children.front().children;
+        children.insert(children.begin() + static_cast<std::ptrdiff_t>(board.groups ? over : place), std::make_move_iterator(copies.begin()), std::make_move_iterator(copies.end()));
+        if (board.groups) WriteFeatures(document);
+    });
+    Select(std::move(pasted));
+}
+
+void Editor::CopyStyle() const {
+    const std::vector<const Member*> members = Selected();
+    if (members.size() != 1) return;
+    const Member& member = *members.front();
+    Json::Value style = Json::Value::Object();
+    for (const std::string_view property : StyleOf(member.id == Document().icon.id, IsLayer(member.id))) {
+        style.Set(property, Json::Value());   // it is of this kind, whether it is set or not
+        for (const std::string& key : KeysOf(property))
+            if (const Json::Value* const value = member.properties.Find(key)) style.Set(key, *value);
+    }
+    Board().style = std::move(style);
+}
+
+bool Editor::CanPasteStyle() { return Board().style.has_value(); }
+
+void Editor::PasteStyle() {
+    if (!Board().style || Kind() == SelectionKind::None) return;
+    const Json::Value& style = *Board().style;
+    std::vector<std::pair<MemberId, std::vector<std::string_view>>> targets;
+    for (const Member* const member : Selected()) targets.emplace_back(member->id, StyleOf(member->id == Document().icon.id, IsLayer(member->id)));
+    Edit("Paste Style", [&](IconDocument& document) {
+        for (const auto& [id, properties] : targets) {
+            Member& member = *document.Find(id);
+            for (const std::string_view property : properties) {
+                if (style.Find(property) == nullptr) continue;
+                for (const std::string& key : KeysOf(property)) {
+                    const Json::Value* const value = style.Find(key);
+                    if (value != nullptr && value->GetKind() != Json::Value::Kind::Null) member.properties.Set(key, *value);
+                    else member.properties.Erase(key);
+                }
+            }
+        }
+        if (style.Find("refractivity") != nullptr) WriteFeatures(document);
+    });
+}
+
+void Editor::ZoomTo(double zoom, Glassier::Point about) {
+    zoom = std::clamp(zoom, 0.25, 8.0);
+    const double by = zoom / viewer.zoom;
+    viewer.pan = {about.x - (about.x - viewer.pan.x) * by, about.y - (about.y - viewer.pan.y) * by};
+    viewer.zoom = zoom, side *= by;
+    PanBy({});
+}
+
+void Editor::ZoomBy(int direction) { ZoomTo(direction > 0 ? std::exp2(std::floor(std::log2(2.0 * viewer.zoom))) : std::exp2(std::ceil(std::log2(viewer.zoom / 2.0)))); }
+
+void Editor::PanBy(Glassier::Point by) {
+    // As far as the icon and the canvas's padding of 96 go beyond the room, as a scroll view's document.
+    const double across = std::max(0.0, (side + 192.0 - room.width) / 2.0), down = std::max(0.0, (side + 192.0 - room.height) / 2.0);
+    viewer.pan = {std::clamp(viewer.pan.x + by.x, -across, across), std::clamp(viewer.pan.y + by.y, -down, down)};
+    Tell();
 }
 
 void Editor::Arrange(int direction, bool toTheEnd) {

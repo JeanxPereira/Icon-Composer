@@ -1,3 +1,4 @@
+#include "Editor/Commands.h"
 #include "Editor/Views.h"
 
 #include <Glassier/Platform/FileChooser.h>
@@ -42,12 +43,9 @@ struct Dragged {
     bool operator==(const Dragged&) const = default;
 };
 
-std::vector<MenuItem> MenuOf(const std::shared_ptr<Editor>& editor, MemberId id) {
-    if (!editor->selection.contains(id)) editor->Select({id});
-    const bool member = editor->Kind() != SelectionKind::Icon;
-    return {{.title = "Duplicate", .enabled = member, .symbol = "plus.square.on.square"_symbol, .action = [editor] { editor->DuplicateSelected(); }},
-            MenuItem::Separator(),
-            {.title = "Delete", .enabled = member, .symbol = "trash"_symbol, .action = [editor] { editor->RemoveSelected(); }}};
+std::vector<MenuItem> MenuOf(const Desk& desk, MemberId id) {
+    if (!desk.editor->selection.contains(id)) desk.editor->Select({id});
+    return MemberMenu(desk, false);
 }
 
 // A name that is written in its place after two clicks.
@@ -116,8 +114,9 @@ struct MemberRow {
                               over = now;
                               if (now) editor->hovered = id;
                               else if (editor->hovered == id) editor->hovered.reset();
+                              editor->Tell();
                           })
-                          .ContextMenu(std::function([editor, id = id] { return MenuOf(editor, id); }));
+                          .ContextMenu(std::function([desk = desk, id = id] { return MenuOf(desk, id); }));
         if (icon) return std::move(row).DropDestination<Dragged>([editor](const std::vector<Dragged>& all, Glassier::Point) { return !all.empty() && Drop(editor, all.front(), editor->Document().icon.id, 0); });
         const double middle = layer ? kLayerHeight / 2.0 : kGroupHeight / 2.0;
         return std::move(row)
@@ -168,6 +167,10 @@ Element LayerSidebar::body() {
     const Binding<std::set<std::string>> selection([chosen] { return chosen; }, [editor](const std::set<std::string>& keys) {
         std::set<MemberId> ids;
         for (const std::string& key : keys) ids.insert(IdOf(key));
+        std::size_t rows = 1;
+        for (const Member& group : editor->Document().icon.children) rows += 1 + (editor->closed.contains(group.id) ? 0 : group.children.size());
+        // The list's own Select All.
+        if (rows > 2 && ids.size() == rows) return editor->SelectAll();
         editor->Select(std::move(ids));
     });
     const Binding<std::set<std::string>> expanded([open] { return open; }, [editor](const std::set<std::string>& keys) {

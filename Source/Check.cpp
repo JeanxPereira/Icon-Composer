@@ -1,8 +1,10 @@
 // IconComposerCheck --icon <document.icon> <png> [--platform iOS|macOS|watchOS] [--rendition default|dark|tinted-light|tinted-dark|clear-light|clear-dark]
 //   [--side pixels] [--mode off|26|27]: an icon drawn with no window.
-// IconComposerCheck --dump <png> [--open <document.icon>] [--select icon|group|layer] [--pane document] [--background <n>] [--size 1620x960]: the window drawn with no window
-//   (GlassierApp/Dump.h: --do, --settle, --scale, --framed).
+// IconComposerCheck --dump <png> [--open <document.icon>] [--select icon|group|layer] [--pane document] [--background <n>] [--zoom 2] [--unsaved] [--size 1620x960]: the window drawn with no window
+//   (GlassierApp/Dump.h: --do, --settle, --scale, --framed), and [--save <document.icon>] what the script made of the document.
+// IconComposerCheck --export <document.icon> <folder> [--every-look] [--every-size]: its pictures as Export writes them.
 #include "Drawing/IconPicture.h"
+#include "Editor/Export.h"
 #include "Editor/Open.h"
 
 #include <Glassier/Platform/ImageIo.h>
@@ -10,9 +12,11 @@
 #include <GlassierApp/Dump.h>
 #include <GlassierApp/ViewWindow.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -70,11 +74,42 @@ int DumpWindow(const Glassier::App::Arguments& arguments) {
         const std::vector<Backgrounds::Entry> all = desk.backgrounds->All();
         if (const std::size_t at = static_cast<std::size_t>(std::atoi(number->c_str())); at >= 1 && at <= all.size()) ShowBackground(*desk.editor, *desk.backgrounds, all[at - 1].file);
     }
+    if (const std::optional<std::string> zoom = arguments.Value("--zoom")) desk.editor->viewer.zoom = std::atof(zoom->c_str());
+    if (arguments.Has("--unsaved")) desk.editor->asking = Question::Unsaved;
     Glassier::App::WindowOptions window = EditorWindowOptions();
     if (const std::optional<std::string> size = arguments.Value("--size")) window.body = {std::atof(size->c_str()), std::atof(size->c_str() + size->find('x') + 1)};
-    std::optional<Glassier::App::WindowContent> content = Glassier::App::PrepareView(assets, EditorWindow{desk}, {}, window, &error);
+    std::optional<Glassier::App::WindowContent> content = PrepareEditor(desk, assets, window, &error);
     if (!content) return fail();
-    return Glassier::App::DumpContent(arguments, assets, std::move(*content), window.body, window.program, window.toolbar);
+    // The keys of the commands, which the window asks after its views.
+    content->key = [key = content->key, commands = window.commands](Glassier::Runtime::Key pressed, Glassier::Runtime::KeyPhase phase, Glassier::Runtime::KeyModifiers held) {
+        if (key(pressed, phase, held)) return true;
+        if (phase != Glassier::Runtime::KeyPhase::Down) return false;
+        const Glassier::App::Commands own = commands();
+        const auto done = [&](const std::vector<Glassier::Components::MenuItem>& items) {
+            const Glassier::Components::MenuItem* const item = Glassier::Components::ItemWithKeys(items, {pressed, held});
+            if (item == nullptr) return false;
+            return std::function<void()>(item->action)(), true;
+        };
+        return std::ranges::any_of(own.groups, done, &Glassier::App::CommandGroup::items) || std::ranges::any_of(own.menus, done, &Glassier::App::CommandMenu::items);
+    };
+    const int code = [&] { return Glassier::App::DumpContent(arguments, assets, std::move(*content), window.body, window.program, window.toolbar); }();
+    // What the script made of the document, for a look at what is saved.
+    if (const std::optional<std::string> to = arguments.Value("--save"); to && !desk.editor->SaveAs(*to, &error)) return fail();
+    return code;
+}
+
+int Export(const Glassier::App::Arguments& arguments, const std::filesystem::path& file, const std::filesystem::path& folder) {
+    std::string error;
+    std::optional<IconDocument> document = IconDocument::Open(file, &error);
+    if (!document) return std::fprintf(stderr, "IconComposerCheck: %s\n", error.c_str()), 1;
+    const Editor editor(std::move(*document), file);
+    ExportChoice choice;
+    choice.everySize = arguments.Has("--every-size");
+    if (!arguments.Has("--every-look")) choice.rendition = Rendition::LightColor;
+    IconDrawer drawer;
+    for (const ExportPicture& picture : PicturesOf(editor, choice))
+        if (!WritePicture(drawer, editor.Document(), picture, folder / picture.file, &error)) return std::fprintf(stderr, "IconComposerCheck: %s\n", error.c_str()), 1;
+    return 0;
 }
 
 } // namespace
@@ -82,6 +117,7 @@ int DumpWindow(const Glassier::App::Arguments& arguments) {
 int main(int argc, char** argv) {
     const Glassier::App::Arguments arguments(argc, argv);
     if (argc > 3 && std::string_view(argv[1]) == "--icon") return DrawIcon(arguments, argv[2], argv[3]);
+    if (argc > 3 && std::string_view(argv[1]) == "--export") return Export(arguments, argv[2], argv[3]);
     if (arguments.Has("--dump")) return DumpWindow(arguments);
     std::fprintf(stderr, "IconComposerCheck --icon <document.icon> <png> | --dump <png>\n");
     return 2;

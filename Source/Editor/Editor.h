@@ -30,6 +30,7 @@ struct Viewer {
     double previewSize = 0.0;   // points, 0 for the platform's hero size
     int previewScale = 1;
     double zoom = 1.0;
+    Glassier::Point pan{};      // of the icon from the canvas's middle
     double tintPosition = 0.75, tintAlpha = 0.625;
     Glassier::Color background{0.4f, 0.4f, 0.4f, 1.0f};
     std::shared_ptr<const Glassier::Image> picture;   // behind the icon in the colour's place, while `showsPicture`
@@ -42,6 +43,15 @@ struct Viewer {
 enum class SlotComponent { Idiom, Appearance };
 
 enum class SelectionKind { None, Layers, Groups, Mixed, Icon };
+
+// What the window asks the person over its canvas.
+enum class Question { None, Unsaved, Failed, Export };
+
+// A member's frame on the canvas of 1024.
+struct Placed {
+    MemberId id;
+    Glassier::Rect frame;
+};
 
 class Editor {
 public:
@@ -81,6 +91,31 @@ public:
     void ReplaceImage(const std::filesystem::path& picture, Slot slot);   // the layers' selected
     void RemoveSelected();
     void DuplicateSelected();
+    // Every layer; the group of the layers selected, or the icon of the groups.
+    void SelectAll();
+    void SelectParent();
+    // The members selected, by so much of the canvas.
+    void MoveBy(Glassier::Point by, std::uint64_t gesture = 0, std::string_view name = "Move");
+    // Each frame to where it meets all of them together: 0 at their beginning, 0.5 in the middle, 1 at their end.
+    void Align(const std::vector<Placed>& placed, bool across, double part, std::string_view name);
+    // Those between the first and the last evenly apart: the room between them, or their middles.
+    void Distribute(std::vector<Placed> placed, bool across, bool middles, std::string_view name);
+
+    // The program's own pasteboard, which its windows share.
+    void Copy() const;
+    void Cut();
+    void Paste();
+    static bool CanPaste();
+    // How the member selected looks, without its place or its picture, for others of any kind.
+    void CopyStyle() const;
+    void PasteStyle();
+    static bool CanPasteStyle();
+
+    // To the next power of two above or below, or to `zoom`, with the point `about` of the canvas (from its middle) where it is.
+    void ZoomBy(int direction);
+    void ZoomTo(double zoom, Glassier::Point about = {});
+    void PanBy(Glassier::Point by);
+
     // One place up or down among its siblings, or to the end of them.
     void Arrange(int direction, bool toTheEnd);
     void Rename(MemberId id, std::string name);
@@ -101,9 +136,21 @@ public:
     bool showsSidebar = true, showsInspector = true;
     bool focusesAppearance = true, focusesGlass = false, focusesComposition = false;
     std::function<void()> changed;
+    void Tell() const;
+
+    // The canvas as it was last laid out: its room, the icon's side in it, and where the pointer is, from the middle.
+    Glassier::Size room{};
+    double side = 0.0;
+    std::optional<Glassier::Point> pointer;
+    bool outlined = false;   // the selection has its lines on the canvas, until Escape
+    Question asking = Question::None;
+    std::string failure;
+    int exported = 0, exporting = 0;   // pictures written, of how many; 0 when none are
 
 private:
-    void Tell() const;
+    void PlaceBy(const std::vector<std::pair<MemberId, Glassier::Point>>& moves, std::string_view name, std::uint64_t gesture);
+    // The group a layer is put in, and before which of its layers; none without groups.
+    std::pair<std::optional<MemberId>, std::size_t> PlaceForLayers() const;
     std::uint64_t gestures_ = 0;
 };
 

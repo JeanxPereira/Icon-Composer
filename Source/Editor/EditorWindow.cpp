@@ -18,7 +18,7 @@ Element EditorWindow::body() {
         });
     };
     return NavigationSplitView{.sidebar = LayerSidebar{desk}, .detail = Element(IconCanvas{desk}).WindowToolbar(CanvasToolbar(desk)), .inspector = Element(Inspector{desk}).WindowToolbar({InspectorToolbar(desk)}),
-                               .title = editor->file.empty() ? editor->Name() : editor->Name() + ".icon",
+                               .title = (editor->file.empty() ? editor->Name() : editor->Name() + ".icon") + (editor->history.Edited() ? " \u2014 Edited" : ""),
                                .sidebarWidth = {.minimum = 250.0, .ideal = 330.0, .maximum = 480.0}, .inspectorWidth = {.minimum = 330.0, .ideal = 330.0, .maximum = 500.0},
                                .sidebarShown = shown(&Editor::showsSidebar), .inspectorShown = shown(&Editor::showsInspector)};
 }

@@ -14,11 +14,15 @@ namespace IconComposer {
 
 namespace UI = Glassier::UI;
 
+struct Actions;   // Program.h
+
 // What every view of the window is given.
 struct Desk {
     std::shared_ptr<Editor> editor;
     std::shared_ptr<Pictures> pictures;
     std::shared_ptr<Backgrounds> backgrounds;
+    std::shared_ptr<Actions> actions = {};   // none for a window with no program behind it
+    std::shared_ptr<bool> choosing = std::make_shared<bool>(false);   // a dialog of the system's is open
 };
 
 struct EditorWindow {
@@ -37,8 +41,9 @@ struct LayerSidebar {
 // The icon at the size and in the look chosen, over the background.
 struct IconCanvas {
     Desk desk;
-    UI::State<Glassier::Point> pan = Glassier::Point{}, panned = Glassier::Point{};
-    UI::State<std::uint64_t> gesture = std::uint64_t{0};
+    UI::State<std::uint64_t> gesture = std::uint64_t{0};             // the move's, 0 without one
+    UI::State<Glassier::Point> moved = Glassier::Point{};            // how far it has gone
+    UI::State<std::optional<Glassier::Rect>> marquee = std::optional<Glassier::Rect>();
     UI::Element body();
 };
 
@@ -55,6 +60,15 @@ struct Inspector {
     UI::Element body();
 };
 
+// What pictures of the icon are written, and at what size.
+struct ExportSheet {
+    Desk desk;
+    UI::State<int> platform = 0, rendition = 0, size = 0;
+    UI::Element body();
+};
+
+// The frames on the canvas of the members selected, those whose shapes are there.
+std::vector<Placed> FramesOf(const Desk& desk);
 // Puts a picture behind the icon.
 void ShowBackground(Editor& editor, const Backgrounds& backgrounds, const std::filesystem::path& file);
 // The toolbar's items over the canvas.
