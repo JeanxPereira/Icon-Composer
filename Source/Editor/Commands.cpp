@@ -241,7 +241,7 @@ bool TakeWheel(const Desk& desk, const Glassier::Runtime::ScrollEvent& event) {
     }
     Glassier::Point by = fingers ? Glassier::Point{event.pointsX, event.points} : Glassier::Point{event.linesX * kNotch, event.lines * kNotch};
     if (event.modifiers.shift && by.x == 0.0) std::swap(by.x, by.y);
-    editor.PanBy(by);
+    editor.ScrollBy(by);
     return true;
 }
 

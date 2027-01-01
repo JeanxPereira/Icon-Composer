@@ -131,6 +131,9 @@ public:
     void ZoomBy(int direction);
     void ZoomTo(double zoom, Glassier::Point about = {});
     void PanBy(Glassier::Point by);
+    // The same as a hand does it: the canvas shows how far along it is, for a moment.
+    void ScrollBy(Glassier::Point by);
+    bool Scrolling() const;
 
     // One place up or down among its siblings, or to the end of them.
     void Arrange(int direction, bool toTheEnd);
@@ -176,6 +179,8 @@ private:
     std::uint64_t previews_ = 0;
     std::optional<std::chrono::steady_clock::time_point> guidesEnd_;
     std::jthread guidesAway_;   // tells the window when they go
+    std::optional<std::chrono::steady_clock::time_point> scrollEnd_;
+    std::jthread scrollAway_;
 };
 
 // "iOS", "Default" and the like: a slot's name for a person.

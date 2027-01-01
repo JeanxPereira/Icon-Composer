@@ -366,18 +366,27 @@ void Editor::MoveBy(Glassier::Point by, std::uint64_t gesture, std::string_view 
     PlaceBy(moves, name, gesture);
 }
 
+namespace {
+
+// Tells the window at a time, unless it is stopped before.
+std::jthread TellAt(std::function<void()> tell, std::chrono::steady_clock::time_point end) {
+    return std::jthread([tell = std::move(tell), end](const std::stop_token& stop) {
+        std::mutex mutex;
+        std::unique_lock lock(mutex);
+        std::condition_variable_any().wait_until(lock, stop, end, [] { return false; });
+        if (!stop.stop_requested() && tell) tell();
+    });
+}
+
+} // namespace
+
 std::vector<Guide> Editor::Guides() const { return guidesEnd_ && std::chrono::steady_clock::now() >= *guidesEnd_ ? std::vector<Guide>() : guides; }
 
 void Editor::ShowGuides(std::vector<Guide> shown, std::chrono::milliseconds lasts) {
     guides = std::move(shown), guidesAway_ = {};
     guidesEnd_ = std::chrono::steady_clock::now() + lasts;
     if (!guides.empty())
-        guidesAway_ = std::jthread([tell = changed, end = *guidesEnd_](const std::stop_token& stop) {
-            std::mutex mutex;
-            std::unique_lock lock(mutex);
-            std::condition_variable_any().wait_until(lock, stop, end, [] { return false; });
-            if (!stop.stop_requested() && tell) tell();
-        });
+        guidesAway_ = TellAt(changed, *guidesEnd_);
     Tell();
 }
 
@@ -621,6 +630,16 @@ void Editor::PanBy(Glassier::Point by) {
     viewer.pan = {std::clamp(viewer.pan.x + by.x, -across, across), std::clamp(viewer.pan.y + by.y, -down, down)};
     Tell();
 }
+
+void Editor::ScrollBy(Glassier::Point by) {
+    // An overlay scroller goes half a second after the last of it.
+    constexpr std::chrono::milliseconds kHideDelay{500};
+    scrollEnd_ = std::chrono::steady_clock::now() + kHideDelay;
+    scrollAway_ = TellAt(changed, *scrollEnd_);
+    PanBy(by);
+}
+
+bool Editor::Scrolling() const { return scrollEnd_ && std::chrono::steady_clock::now() < *scrollEnd_; }
 
 void Editor::Arrange(int direction, bool toTheEnd) {
     if (Kind() == SelectionKind::None || Kind() == SelectionKind::Icon) return;

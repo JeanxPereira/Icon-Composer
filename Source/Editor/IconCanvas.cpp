@@ -217,15 +217,17 @@ Element IconCanvas::body() {
         if (const std::optional<GradientOf> gradient = editor->outlined && editor->pointer ? GradientSelected(*editor) : std::nullopt)
             drawn = std::move(drawn).Overlay(Knobs(*gradient, origin, unit, [desk](std::size_t index) { ChooseGradientColor(desk, index); }), Glassier::Runtime::Alignment::TopLeading());
         if (*marquee) {
-            const Glassier::Color accent = Glassier::Components::AccentColor(Glassier::Appearance::Dark);
-            drawn = std::move(drawn).Overlay(Canvas([box = **marquee, accent](GraphicsContext& context, Glassier::Size) {
-                                                 context.Fill(Path::Rectangle(box), Glassier::Color{accent.r, accent.g, accent.b, 0.2f});
-                                                 context.Stroke(Path::Rectangle(box), accent, {.width = 1.0});
+            drawn = std::move(drawn).Overlay(Canvas([box = **marquee](GraphicsContext& context, Glassier::Size) {
+                                                 // On whole points, its line around them.
+                                                 const double left = std::floor(box.x), top = std::floor(box.y), right = std::ceil(box.x + box.width), bottom = std::ceil(box.y + box.height);
+                                                 const Path edge = Path::Rectangle({left - 0.5, top - 0.5, right - left + 1.0, bottom - top + 1.0});
+                                                 context.Fill(edge, Glassier::Color{0.9f, 0.9f, 0.9f, 0.2f});
+                                                 context.Stroke(edge, Glassier::Color{0.9f, 0.9f, 0.9f, 0.5f}, {.width = 1.0});
                                              }).AllowsHitTesting(false));
         }
+        drawn = std::move(drawn).Overlay(Scrollers(room, {side + 2.0 * kPadding, side + 2.0 * kPadding}, viewer.pan, editor->Scrolling()).Frame({.width = room.width, .height = room.height}));
         return std::move(drawn)
             .Frame({.width = room.width, .height = room.height})
-            .Clipped()
             .ContentShape()
             .Gesture(tap(Glassier::Runtime::Shift))
             .Gesture(tap(Glassier::Runtime::Command))

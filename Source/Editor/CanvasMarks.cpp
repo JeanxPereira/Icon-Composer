@@ -4,6 +4,7 @@
 
 #include <Glassier/Components/Button.h>
 #include <Glassier/Components/HierarchicalColors.h>
+#include <Glassier/Components/ScrollIndicator.h>
 
 #include <algorithm>
 #include <cmath>
@@ -107,6 +108,20 @@ Element GuideLines(const std::vector<Guide>& guides, Glassier::Point origin, dou
                draw(0.5, accent);
            })
         .AllowsHitTesting(false);
+}
+
+Element Scrollers(Glassier::Size room, Glassier::Size content, Glassier::Point by, bool shown) {
+    using Glassier::Components::ScrollIndicatorKnob;
+    const auto knob = [](double viewport, double whole, double pan) { return Glassier::Components::ScrollIndicatorOf({.viewport = viewport, .content = whole, .offset = (whole - viewport) / 2.0 - pan}); };
+    const ScrollIndicatorKnob down = knob(room.height, content.height, by.y), across = knob(room.width, content.width, by.x);
+    const Glassier::Color color = Glassier::Components::ScrollIndicatorKnobColor(Env<Glassier::Components::AppearanceKey>());
+    return Canvas([down, across, color](GraphicsContext& context, Glassier::Size size) {
+               if (down.visible) context.Fill(Path::RoundedRectangle({size.width - down.rightInset - down.width, down.y, down.width, down.length}, down.width / 2.0), color);
+               if (across.visible) context.Fill(Path::RoundedRectangle({across.y, size.height - across.rightInset - across.width, across.length, across.width}, across.width / 2.0), color);
+           })
+        .AllowsHitTesting(false)
+        .Opacity(shown ? 1.0 : 0.0)
+        .Animation(Glassier::Runtime::Animation::Linear(shown ? 0.001 : 0.25), shown);
 }
 
 std::array<Glassier::Point, 2> KnobsOf(const GradientOf& gradient, Glassier::Point origin, double unit) {
