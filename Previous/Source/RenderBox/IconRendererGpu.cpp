@@ -901,7 +901,8 @@ public:
         CacheKey key;
         if (cache) {
             KeyHasher h("gpu-raster");
-            h.value(png.width).value(png.height).span(png.rgba.data(), png.rgba.size());
+            h.value(png.width).value(png.height).value(png.id);
+            if (png.id == 0) h.span(png.rgba.data(), png.rgba.size());
             static_assert(sizeof(LayerPlacement) == 24, "a LayerPlacement field is missing");
             h.value(lp.scale).value(lp.translateX).value(lp.translateY);
             h.value(grid_.size).value(grid_.originX).value(grid_.originY);

@@ -2260,7 +2260,8 @@ Result<RenderedIcon> renderIconOn(IconSurface& surface, const icf::IconBundle& b
             std::optional<SurfaceArt> rasterPlaced;
             std::uint32_t rasterW = 0, rasterH = 0;
             if (!svg && ext == ".png") {
-                const icf::DecodedPng png = icf::readPng(art.string());
+                const std::shared_ptr<const icf::DecodedPng> held = icf::readPngOnce(art.string());
+                const icf::DecodedPng& png = *held;
                 if (!png.error.empty()) {
                     skip(*imageName + ": " + png.error);
                     continue;

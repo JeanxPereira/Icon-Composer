@@ -16,6 +16,7 @@
 //
 // 8 bits per channel, RGBA, non-premultiplied -- which is what PNG means by
 // alpha, and what `RenderedImage::rgba` already carries.
+#include <memory>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -83,12 +84,16 @@ struct DecodedPng {
     // the same shape `encodePng` takes, so a decode/encode round trip is a
     // comparison and not a conversion.
     std::vector<float> rgba;
+    // Of a decoding kept by readPngOnce: the same number, the same pixels. 0 for any other.
+    std::uint64_t id = 0;
     // Empty on success. A decoder that hands back an empty image and no reason
     // cannot be told apart from one that read an empty file.
     std::string error;
 };
 
 DecodedPng decodePng(const std::uint8_t* data, std::size_t size);
+// As readPng, decoded again only when the file's bytes are others.
+std::shared_ptr<const DecodedPng> readPngOnce(const std::string& path);
 DecodedPng readPng(const std::string& path);
 
 }  // namespace icf

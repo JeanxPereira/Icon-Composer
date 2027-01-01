@@ -2,6 +2,9 @@
 
 #include "Source/IconComposerFoundation/Inflate.h"
 
+#include <fstream>
+#include <iterator>
+#include <mutex>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -291,6 +294,28 @@ DecodedPng decodePng(const std::uint8_t* data, std::size_t size) {
         if (channels == 3) out.rgba[i * 4 + 3] = 1.0f;
     }
     return out;
+}
+
+std::shared_ptr<const DecodedPng> readPngOnce(const std::string& path) {
+    struct Kept {
+        std::vector<char> bytes;
+        std::shared_ptr<const DecodedPng> png;
+        std::uint64_t used = 0;
+    };
+    constexpr std::size_t kMost = 16;
+    static std::mutex mutex;
+    static std::vector<Kept> kept;
+    static std::uint64_t count = 0;
+    std::ifstream file(path, std::ios::binary);
+    std::vector<char> bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    const std::lock_guard lock(mutex);
+    for (Kept& each : kept)
+        if (each.bytes == bytes) return each.used = ++count, each.png;
+    DecodedPng png = file.is_open() ? decodePng(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()) : readPng(path);
+    png.id = ++count;
+    if (kept.size() == kMost) kept.erase(std::min_element(kept.begin(), kept.end(), [](const Kept& a, const Kept& b) { return a.used < b.used; }));
+    kept.push_back({std::move(bytes), std::make_shared<const DecodedPng>(std::move(png)), count});
+    return kept.back().png;
 }
 
 DecodedPng readPng(const std::string& path) {

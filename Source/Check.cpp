@@ -1,5 +1,6 @@
 // IconComposerCheck --icon <document.icon> <png> [--platform iOS|macOS|watchOS] [--rendition default|dark|tinted-light|tinted-dark|clear-light|clear-dark]
 //   [--side pixels] [--mode off|26|27]: an icon drawn with no window.
+// IconComposerCheck --times <document.icon> <n> [as --icon]: how long each of n drawings takes as the first layer moves.
 // IconComposerCheck --dump <png> [--open <document.icon>] [--select icon|group|layer] [--pane document] [--background <n>] [--zoom 2] [--unsaved] [--size 1620x960]: the window drawn with no window
 //   (GlassierApp/Dump.h: --do, --settle, --scale, --framed), and [--save <document.icon>] what the script made of the document.
 // IconComposerCheck --export <document.icon> <folder> [--every-look] [--every-size]: its pictures as Export writes them.
@@ -13,6 +14,7 @@
 #include <GlassierApp/ViewWindow.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -21,6 +23,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -55,6 +58,35 @@ int DrawIcon(const Glassier::App::Arguments& arguments, const std::filesystem::p
     for (const std::string& note : picture.notes) std::fprintf(stderr, "%s\n", note.c_str());
     if (!picture.error.empty()) return std::fprintf(stderr, "IconComposerCheck: %s\n", picture.error.c_str()), 1;
     return Glassier::SavePng(*ToImage(picture), png.wstring()) ? 0 : 1;
+}
+
+// As in a drag: the first layer a unit farther each time.
+int TimeIcon(const Glassier::App::Arguments& arguments, const std::filesystem::path& file, int count) {
+    Asked asked;
+    if (!ReadAsked(arguments, &asked)) return 1;
+    std::string error;
+    std::optional<IconDocument> document = IconDocument::Open(file, &error);
+    if (!document || document->icon.children.empty() || document->icon.children.front().children.empty()) return std::fprintf(stderr, "IconComposerCheck: nothing to move. %s\n", error.c_str()), 1;
+    Member& layer = document->icon.children.front().children.front();
+    Position position = Resolve<Position>(layer, "position", {}).value_or(Position{});
+    IconDrawer drawer;
+    std::vector<double> drawn, made;
+    for (int i = 0; i <= count; ++i) {
+        position.x += 1.0;
+        layer.properties.Set("position", Written(position));
+        const auto from = std::chrono::steady_clock::now();
+        const IconPicture picture = drawer.Draw(*document, asked);
+        const auto to = std::chrono::steady_clock::now();
+        if (!picture.error.empty()) return std::fprintf(stderr, "IconComposerCheck: %s\n", picture.error.c_str()), 1;
+        const auto image = ToImage(picture);
+        const auto end = std::chrono::steady_clock::now();
+        const auto ms = [](auto time) { return std::chrono::duration<double, std::milli>(time).count(); };
+        if (i == 0) std::printf("first %.1f ms\n", ms(to - from));
+        else drawn.push_back(ms(to - from)), made.push_back(ms(end - to));
+    }
+    std::ranges::sort(drawn), std::ranges::sort(made);
+    std::printf("%d pixels: %.2f ms a drawing (%.2f to %.2f), %.2f ms as an image\n", asked.side, drawn[drawn.size() / 2], drawn.front(), drawn.back(), made[made.size() / 2]);
+    return 0;
 }
 
 int DumpWindow(const Glassier::App::Arguments& arguments) {
@@ -118,6 +150,7 @@ int main(int argc, char** argv) {
     const Glassier::App::Arguments arguments(argc, argv);
     if (argc > 3 && std::string_view(argv[1]) == "--icon") return DrawIcon(arguments, argv[2], argv[3]);
     if (argc > 3 && std::string_view(argv[1]) == "--export") return Export(arguments, argv[2], argv[3]);
+    if (argc > 3 && std::string_view(argv[1]) == "--times") return TimeIcon(arguments, argv[2], std::max(1, std::atoi(argv[3])));
     if (arguments.Has("--dump")) return DumpWindow(arguments);
     std::fprintf(stderr, "IconComposerCheck --icon <document.icon> <png> | --dump <png>\n");
     return 2;
