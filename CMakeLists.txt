@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(IconComposer VERSION 0.2.0 LANGUAGES CXX)
+project(IconComposer VERSION 0.2.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -65,8 +65,7 @@ glassier_add_program(IconComposer Source/Main.cpp)
 target_link_libraries(IconComposer PRIVATE IconEditor)
 # Its icon is Apple's: taken from the assets when Icon/MakeIcon.py has made it there, and never committed.
 set(ICON_COMPOSER_ICON "${GLASSIER_DIR}/Assets/Applications/Icon Composer.app/Contents/Resources/AppIcon.ico")
-option(ICON_COMPOSER_APPLE_ICON "Give the program Apple's icon; off for a release" ON)
-if(WIN32 AND ICON_COMPOSER_APPLE_ICON AND EXISTS "${ICON_COMPOSER_ICON}")
+if(WIN32 AND EXISTS "${ICON_COMPOSER_ICON}")
     enable_language(RC)
     file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/IconComposer.rc" CONTENT "1 ICON \"@ICON_COMPOSER_ICON@\"\n" @ONLY)
     target_sources(IconComposer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/IconComposer.rc")

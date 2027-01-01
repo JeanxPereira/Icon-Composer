@@ -13,9 +13,10 @@ if ($Draft) {
     git fetch -q origin
     if (-not (git branch -r --contains HEAD)) { throw 'the commit is not on GitHub' }
 }
-# Without the place of Apple's files on this computer, which the program fetches as it does anywhere else, and without Apple's icon.
-Step { cmake --preset windows -DGLASSIER_ASSETS_HINT= -DICON_COMPOSER_APPLE_ICON=OFF | Out-Null }
-try { Step { cmake --build --preset windows-release --target IconComposer IconComposerTests } } finally { cmake --preset windows -U GLASSIER_ASSETS_HINT -DICON_COMPOSER_APPLE_ICON=ON | Out-Null }
+if (-not (Test-Path '../Glassier/Assets/Applications/Icon Composer.app/Contents/Resources/AppIcon.ico')) { throw 'no icon for the program: Icon/MakeIcon.py makes it' }
+# Without the place of Apple's files on this computer, which the program fetches as it does anywhere else.
+Step { cmake --preset windows -DGLASSIER_ASSETS_HINT= | Out-Null }
+try { Step { cmake --build --preset windows-release --target IconComposer IconComposerTests } } finally { cmake --preset windows -U GLASSIER_ASSETS_HINT | Out-Null }
 if (-not $SkipTests) { Step { ctest --preset windows-release -R IconComposerTests } }
 
 $build = "$env:LOCALAPPDATA/IconComposerBuild"

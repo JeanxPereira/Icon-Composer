@@ -1,11 +1,8 @@
-Icon Composer was written again from the start, over [Glassier](https://github.com/JeanxPereira/Glassier), as close to Apple's own as it could be read.
+- The colour of a layer is also that of the lines (`stroke`) of its SVG, which stayed black.
+- A translucent colour is there once where the parts of a drawing overlap.
+- The program has the icon of Apple's Icon Composer.
 
-- The whole window: layers and groups, the canvas with guides that snap, the inspector with a value for each look and platform, undo, menus and keys.
-- The icon is drawn on the graphics card as iOS and macOS 26 and 27 draw it, in every look: default, dark, clear and tinted.
-- A strip of previews at the sizes of each platform, and export to PNG by platform, look and size.
-- The command-line program of 0.1.0 is gone.
-
-Not yet: the blur of the material behind a group is kept in the document and not drawn. A few symbols of the inspector are macOS's nearest, and Apple's own pictures for the background are not there: they belong to Apple's program, which is not downloaded.
+Not yet: the blur of the material behind a group is kept in the document and not drawn.
 
 1. Download `@NAME@.zip` and extract all of it to a folder of its own.
 2. Open `IconComposer.exe`. The first time, Windows may say that it does not know the program, because it is not signed: **More info**, then **Run anyway**.

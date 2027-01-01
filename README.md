@@ -45,4 +45,4 @@ The program is left in `%LOCALAPPDATA%\Glassier\Apps`.
 
 ## License
 
-[Mozilla Public License 2.0](LICENSE). Apple's fonts, symbols and pictures are Apple's and are not in this repository's license.
+[Mozilla Public License 2.0](LICENSE). Apple's fonts, symbols and pictures, the program's icon among them, are Apple's and are not in this repository's license.

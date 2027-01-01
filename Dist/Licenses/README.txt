@@ -10,6 +10,6 @@ Portions of this software are copyright (c) The FreeType Project (https://freety
 
 The msvcp140*.dll and vcruntime140*.dll files are Microsoft's Visual C++ runtime, passed on as its redistribution terms allow.
 
-Nothing of Apple's is in this folder. Icon Composer asks before it downloads the fonts and symbols it draws with, from Apple's own server to
+The icon of IconComposer.exe is that of Apple's Icon Composer and is Apple's: no license here covers it. Icon Composer asks before it downloads the fonts and symbols it draws with, from Apple's own server to
 your computer. They are Apple's, and macOS's license, which covers them, allows their use on Apple's computers.
 This is an independent project and is not affiliated with Apple.
