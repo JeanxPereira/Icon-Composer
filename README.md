@@ -15,8 +15,6 @@ and is not affiliated with Apple.
 - The looks side by side: default, dark, clear and tinted, for iOS, macOS and watchOS.
 - Export to PNG, by platform, look and size.
 
-The blur of the material behind a group is kept in the document and not drawn yet.
-
 ## Installing
 
 Download the zip of the [latest release](https://github.com/JeanxPereira/Icon-Composer/releases/latest), extract all of it and open

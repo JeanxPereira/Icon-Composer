@@ -62,7 +62,7 @@ Orientation WayOf(const GradientOf& gradient) { return gradient.fill.orientation
 std::shared_ptr<CanvasDrag> DragFrom(const Desk& desk, Glassier::Point at, Glassier::Point place, Glassier::Point origin, double unit) {
     Editor& editor = *desk.editor;
     auto drag = std::make_shared<CanvasDrag>();
-    if (std::optional<GradientOf> gradient = editor.outlined ? GradientSelected(editor) : std::nullopt) {
+    if (std::optional<GradientOf> gradient = editor.outlined ? GradientSelected(desk) : std::nullopt) {
         const std::array<Glassier::Point, 2> knobs = KnobsOf(*gradient, origin, unit);
         for (std::size_t i = 0; i < knobs.size(); ++i)
             if (!drag->knob && std::hypot(at.x - knobs[i].x, at.y - knobs[i].y) <= kKnob / 2.0) drag->knob = i;
@@ -123,11 +123,11 @@ void MoveKnob(Editor& editor, CanvasDrag& drag, const DragValue& value, double u
 }
 
 void ChooseGradientColor(const Desk& desk, std::size_t index) {
-    const std::optional<GradientOf> gradient = GradientSelected(*desk.editor);
+    const std::optional<GradientOf> gradient = GradientSelected(desk);
     if (!gradient) return;
     const std::vector<IconColor>& colors = gradient->fill.colors;
-    ChooseColor(desk, ToColor(index == 0 ? colors.front() : colors.back()), [editor = desk.editor, index](Glassier::Color color) {
-        const std::optional<GradientOf> now = GradientSelected(*editor);
+    ChooseColor(desk, ToColor(index == 0 ? colors.front() : colors.back()), [desk, editor = desk.editor, index](Glassier::Color color) {
+        const std::optional<GradientOf> now = GradientSelected(desk);
         if (!now) return;
         Fill fill = now->fill;
         (index == 0 ? fill.colors.front() : fill.colors.back()) = ToIconColor(color);
@@ -214,7 +214,7 @@ Element IconCanvas::body() {
         };
         Element drawn = ZStack({}, {std::move(shown).Frame({.width = side, .height = side}).Offset(viewer.pan.x, viewer.pan.y), Highlights(desk, origin, unit).Frame({.width = room.width, .height = room.height}),
                                    GuideLines(editor->Guides(), origin, unit).Frame({.width = room.width, .height = room.height})});
-        if (const std::optional<GradientOf> gradient = editor->outlined && editor->pointer ? GradientSelected(*editor) : std::nullopt)
+        if (const std::optional<GradientOf> gradient = editor->outlined && editor->pointer ? GradientSelected(desk) : std::nullopt)
             drawn = std::move(drawn).Overlay(Knobs(*gradient, origin, unit, [desk](std::size_t index) { ChooseGradientColor(desk, index); }), Glassier::Runtime::Alignment::TopLeading());
         if (*marquee) {
             drawn = std::move(drawn).Overlay(Canvas([box = **marquee](GraphicsContext& context, Glassier::Size) {

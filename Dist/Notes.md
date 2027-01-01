@@ -1,8 +1,7 @@
-- The colour of a layer is also that of the lines (`stroke`) of its SVG, which stayed black.
-- A translucent colour is there once where the parts of a drawing overlap.
-- The program has the icon of Apple's Icon Composer.
-
-Not yet: the blur of the material behind a group is kept in the document and not drawn.
+- The blur of the material behind a group is drawn.
+- The gradient of a layer goes over what its drawing shows, as Apple draws it, and not over the whole canvas; its two points on the canvas are there too.
+- What reaches past the corners of the icon is cut by them.
+- The line around a layer that is selected goes behind the layers over it.
 
 1. Download `@NAME@.zip` and extract all of it to a folder of its own.
 2. Open `IconComposer.exe`. The first time, Windows may say that it does not know the program, because it is not signed: **More info**, then **Run anyway**.

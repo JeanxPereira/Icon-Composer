@@ -25,6 +25,7 @@ struct Asked {
     int side = 512;                                       // pixels
     std::array<float, 3> behind{0.12f, 0.12f, 0.12f};     // encoded sRGB, what a clear or tinted icon lets through
     double tintPosition = 0.75, tintAlpha = 0.625;
+    bool whole{};                                         // what lies outside the icon's own shape too
     bool operator==(const Asked&) const = default;
 };
 

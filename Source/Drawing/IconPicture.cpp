@@ -201,6 +201,7 @@ Icon::IconScene IconDrawer::Impl::SceneOf(const IconDocument& document, const As
         out.shadow = ShadowOf(shadow.kind), out.shadowOpacity = shadow.opacity;
         if (const Translucency glass = Resolve<Translucency>(group, "translucency", slot).value_or(Translucency{}); glass.enabled) out.translucency = glass.value;
         if (const Refractivity glass = Resolve<Refractivity>(group, "refractivity", slot).value_or(Refractivity{}); glass.enabled) out.refraction = glass.strength, out.depth = glass.depth;
+        out.blur = Resolve<double>(group, "blur-material", slot).value_or(0.0);
         for (const Member& layer : group.children) {
             if (hidden(layer)) continue;
             const std::string name = Resolve<std::string>(layer, "image-name", slot).value_or(std::string());
@@ -234,7 +235,7 @@ IconPicture IconDrawer::Draw(const IconDocument& document, const Asked& asked) {
     for (auto& [of, art] : impl_->arts) art.used = false;
     const Icon::IconScene scene = impl_->SceneOf(document, asked, made.notes);
     std::erase_if(impl_->arts, [](const auto& held) { return !held.second.used; });
-    Icon::IconRequest request{.side = asked.side, .look = LookOf(asked.rendition), .year26 = asked.mode == RenderMode::Generation26, .behind = {asked.behind[0], asked.behind[1], asked.behind[2], 1}};
+    Icon::IconRequest request{.side = asked.side, .look = LookOf(asked.rendition), .year26 = asked.mode == RenderMode::Generation26, .behind = {asked.behind[0], asked.behind[1], asked.behind[2], 1}, .whole = asked.whole};
     request.tint = TintAt(asked.tintPosition, asked.tintAlpha);
     if (!impl_->painter->Paint(scene, request, made.rgba, &made.error)) return made.rgba.clear(), made;
     made.side = asked.side;

@@ -15,6 +15,8 @@ Position PlaceOf(const Editor& editor, const Member& group, const Member& layer)
 bool Hidden(const Editor& editor, const Member& member);
 // Null until the shape of its picture is there.
 std::shared_ptr<const Outline> OutlineFor(const Desk& desk, const Member& group, const Member& layer);
+// The same of the picture itself.
+AssetArt ArtFor(const Desk& desk, const Member& group, const Member& layer);
 std::optional<Glassier::Rect> FrameOf(const Desk& desk, const Member& group, const Member& layer);
 std::optional<MemberId> LayerAt(const Desk& desk, Glassier::Point at);
 // The frames of the members selected, those whose shapes are there.
@@ -27,13 +29,13 @@ struct Moving {
 };
 std::optional<Moving> MovingOf(const Desk& desk);
 
-// The one layer selected, when its fill is a gradient, and the square its points are of: its picture's own.
+// The one layer selected, when its fill is a gradient, and the rectangle its points are of: what shows of the layer.
 struct GradientOf {
     MemberId layer;
     Fill fill;
     Glassier::Rect square;
 };
-std::optional<GradientOf> GradientSelected(const Editor& editor);
+std::optional<GradientOf> GradientSelected(const Desk& desk);
 
 // A drag on the canvas: of the selection, or of a knob of its gradient.
 struct CanvasDrag {

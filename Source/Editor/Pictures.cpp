@@ -50,14 +50,21 @@ std::shared_ptr<const Glassier::Image> Pictures::Of(const std::string& place, co
 
 std::shared_ptr<const Glassier::Image> Pictures::OfAsset(const std::string& name, const Picture& bytes, int side) {
     Asked asked;
-    asked.side = side, asked.mode = RenderMode::Disabled;
+    asked.side = side, asked.mode = RenderMode::Disabled, asked.whole = true;
     // The bytes are never changed: where they are names them.
     return Ask("~" + name, reinterpret_cast<std::uintptr_t>(bytes.get()), asked, [&] { return std::make_shared<const IconDocument>(AssetAlone(name, bytes)); }).image;
 }
 
+AssetArt Pictures::ArtOfAsset(const std::string& name, const Picture& bytes, double shown) {
+    Asked asked;
+    asked.side = OutlineSide / 2, asked.mode = RenderMode::Disabled, asked.whole = true;
+    const double scale = OutlineScale(bytes, shown);
+    return {Ask("^" + name + "^" + std::to_string(scale), reinterpret_cast<std::uintptr_t>(bytes.get()), asked, [&] { return std::make_shared<const IconDocument>(AssetAlone(name, bytes, scale)); }).image, 1024.0 / scale};
+}
+
 std::shared_ptr<const Outline> Pictures::OutlineOfAsset(const std::string& name, const Picture& bytes, double shown) {
     Asked asked;
-    asked.side = OutlineSide, asked.mode = RenderMode::Disabled;
+    asked.side = OutlineSide, asked.mode = RenderMode::Disabled, asked.whole = true;
     const double scale = OutlineScale(bytes, shown);
     const std::uint64_t version = reinterpret_cast<std::uintptr_t>(bytes.get());
     const std::string place = "|" + name + "|";

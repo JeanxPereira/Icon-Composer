@@ -6,6 +6,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <set>
 #include <utility>
 
@@ -87,8 +88,8 @@ Element NumberField::body() {
                             }})
                             .Focused(focused));
     } else {
-        parts.push_back(Spacer(0.0));
-        parts.push_back(mixed ? Text("Multiple", 11.0, HierarchicalLevel::Secondary).LineLimit(1) : Text(Shown(value)).LineLimit(1));
+        // A long number is made smaller before it is cut.
+        parts.push_back((mixed ? Text("Multiple", 11.0, HierarchicalLevel::Secondary).LineLimit(1) : Text(Shown(value)).LineLimit(1).MinimumScaleFactor(0.5)).Frame({.maxWidth = std::numeric_limits<double>::infinity(), .alignment = Glassier::Runtime::Alignment::Trailing()}));
     }
     if (!unit.empty() && !mixed) parts.push_back(Text(unit, 10.0, HierarchicalLevel::Secondary));
     Element field = HStack(Glassier::Runtime::HStackOptions{Center, mixed ? 2.0 : 6.0}, std::move(parts))

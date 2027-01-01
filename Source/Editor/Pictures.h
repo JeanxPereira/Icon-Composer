@@ -23,6 +23,12 @@ namespace IconComposer {
 // As the interface draws pictures: premultiplied floats.
 std::shared_ptr<const Glassier::Image> ToImage(const IconPicture& picture);
 
+// An asset's picture, null until it is there, and the side of its square in the asset's own units.
+struct AssetArt {
+    std::shared_ptr<const Glassier::Image> image;
+    double side{};
+};
+
 class Pictures {
 public:
     Pictures();
@@ -35,6 +41,8 @@ public:
     std::shared_ptr<const Glassier::Image> Of(const std::string& place, const IconDocument& document, std::uint64_t version, const Asked& asked);
     // An asset by itself, a square of `side` pixels.
     std::shared_ptr<const Glassier::Image> OfAsset(const std::string& name, const Picture& bytes, int side);
+    // And as large as it needs to be where it is drawn `shown` times its size.
+    AssetArt ArtOfAsset(const std::string& name, const Picture& bytes, double shown);
     // The shape of an asset that is drawn `shown` times its size; null until there is one.
     std::shared_ptr<const Outline> OutlineOfAsset(const std::string& name, const Picture& bytes, double shown);
     // What could not be drawn of a place's last picture.

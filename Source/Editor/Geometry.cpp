@@ -18,6 +18,12 @@ std::shared_ptr<const Outline> OutlineFor(const Desk& desk, const Member& group,
     return held != desk.editor->Document().assets.end() ? desk.pictures->OutlineOfAsset(name, held->second, PlaceOf(*desk.editor, group, layer).scale) : nullptr;
 }
 
+AssetArt ArtFor(const Desk& desk, const Member& group, const Member& layer) {
+    const std::string name = Resolve<std::string>(layer, "image-name", desk.editor->Shown()).value_or(std::string());
+    const auto held = desk.editor->Document().assets.find(name);
+    return held != desk.editor->Document().assets.end() ? desk.pictures->ArtOfAsset(name, held->second, PlaceOf(*desk.editor, group, layer).scale) : AssetArt{};
+}
+
 bool Hidden(const Editor& editor, const Member& member) { return Resolve<bool>(member, "hidden", editor.Shown()).value_or(false); }
 
 std::optional<Glassier::Rect> FrameOf(const Desk& desk, const Member& group, const Member& layer) {
@@ -76,19 +82,19 @@ std::optional<Moving> MovingOf(const Desk& desk) {
     return Moving{*all, std::move(targets)};
 }
 
-std::optional<GradientOf> GradientSelected(const Editor& editor) {
+std::optional<GradientOf> GradientSelected(const Desk& desk) {
+    const Editor& editor = *desk.editor;
     if (editor.Kind() != SelectionKind::Layers || editor.selection.size() != 1) return std::nullopt;
     const Member& layer = *editor.Selected().front();
     const Member& group = *editor.Document().ParentOf(layer.id);
     std::optional<Fill> fill = Resolve<Fill>(layer, "fill", editor.Shown());
     const std::optional<std::string> name = Resolve<std::string>(layer, "image-name", editor.Shown());
     if (!fill || fill->kind != FillKind::LinearGradient || fill->colors.size() < 2 || !name || Hidden(editor, group) || Hidden(editor, layer)) return std::nullopt;
+    // A bitmap takes no fill.
     const auto held = editor.Document().assets.find(*name);
-    const std::optional<ArtSize> art = held != editor.Document().assets.end() ? SvgSizeOf(held->second) : std::nullopt;
-    if (!art) return std::nullopt;
-    const Position place = PlaceOf(editor, group, layer);
-    const double width = art->width * place.scale, height = art->height * place.scale;
-    return GradientOf{layer.id, std::move(*fill), {512.0 + place.x - width / 2.0, 512.0 + place.y - height / 2.0, width, height}};
+    if (held == editor.Document().assets.end() || !SvgSizeOf(held->second)) return std::nullopt;
+    const std::optional<Glassier::Rect> frame = FrameOf(desk, group, layer);
+    return frame ? std::optional(GradientOf{layer.id, std::move(*fill), *frame}) : std::nullopt;
 }
 
 } // namespace IconComposer

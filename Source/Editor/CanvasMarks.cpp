@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ranges>
 #include <utility>
 
 namespace IconComposer {
@@ -54,44 +55,82 @@ struct Lines {
     Highlight look;
 };
 
+// What of a line is left outside the icon, and how much of it the layers over it take.
+constexpr double kLineOutside = 0.125, kLineTaken = 0.875;
+
+Glassier::Rect HeroSquare(Glassier::Point origin, double unit, double hero) { return {origin.x + (1024.0 - hero) / 2.0 * unit, origin.y + (1024.0 - hero) / 2.0 * unit, hero * unit, hero * unit}; }
+
+Path IconShape(const Glassier::Rect& square, bool round, double out) {
+    const Glassier::Rect around{square.x - out, square.y - out, square.width + 2.0 * out, square.height + 2.0 * out};
+    return round ? Path::Ellipse(around) : Path::RoundedRectangle(around, kIconCorner * square.width + out);
+}
+
+Element Line(Lines each, Glassier::Color accent, Glassier::Point origin, double unit, double zoom) {
+    return Canvas([each = std::move(each), accent, origin, unit, zoom](GraphicsContext& context, Glassier::Size) {
+        const auto at = [&](Outline::Point p) { return Glassier::Point{origin.x + (512.0 + (p.x - 512.0) * each.place.scale + each.place.x) * unit, origin.y + (512.0 + (p.y - 512.0) * each.place.scale + each.place.y) * unit}; };
+        const double width = WidthAt(each.look, zoom), gap = std::max(1.0, kLineGap * unit);
+        Path path;
+        for (const std::vector<Outline::Point>& line : each.outline->Around((gap + width / 2.0) / unit / each.place.scale)) {
+            path.MoveTo(at(line.front()));
+            for (std::size_t i = 1; i + 1 < line.size(); ++i) path.LineTo(at(line[i]));
+            path.Close();
+        }
+        const auto mix = [&](float channel) { return std::lerp(channel, 1.0f, each.look.white); };
+        context.Stroke(path, Glassier::Color{mix(accent.r), mix(accent.g), mix(accent.b), 1.0f}, {.width = width});
+    });
+}
+
 } // namespace
 
 Element Highlights(const Desk& desk, Glassier::Point origin, double unit) {
     const Editor& editor = *desk.editor;
-    std::vector<Lines> lines;
-    for (const Member& group : editor.Document().icon.children) {
+    const Glassier::Color accent = Glassier::Components::AccentColor(Glassier::Appearance::Dark);
+    const Glassier::Size room = editor.room;
+    const double zoom = editor.viewer.zoom;
+    const Glassier::Rect square = HeroSquare(origin, unit, HeroPoints(editor.viewer.platform));
+    const bool round = editor.viewer.platform == Idiom::WatchOS;
+    // From the lowest layer up: the line of each, and what the picture of each takes of the lines beneath it.
+    std::vector<Element> drawn;
+    for (const Member& group : std::views::reverse(editor.Document().icon.children)) {
         const bool whole = editor.selection.contains(group.id);
-        for (const Member& layer : group.children) {
+        for (const Member& layer : std::views::reverse(group.children)) {
+            if (Hidden(editor, group) || Hidden(editor, layer)) continue;
+            const Position place = PlaceOf(editor, group, layer);
+            if (place.scale <= 0.0) continue;
+            if (!drawn.empty()) {
+                const auto opacityOf = [&](const Member& member) { return Resolve<double>(member, "opacity", editor.Shown()).value_or(1.0); };
+                const double side = place.scale * unit, taken = opacityOf(group) * opacityOf(layer) * kLineTaken;
+                if (const AssetArt art = ArtFor(desk, group, layer); art.image && taken > 0.0)
+                    drawn.push_back(UI::Picture(art.image)
+                                        .Frame({.width = art.side * side, .height = art.side * side})
+                                        .Offset(origin.x + (512.0 + place.x) * unit - room.width / 2.0, origin.y + (512.0 + place.y) * unit - room.height / 2.0)
+                                        .Frame({.width = room.width, .height = room.height})
+                                        .ClipShape([square, round](Glassier::Size) { return IconShape(square, round, 0.0); })
+                                        .Opacity(taken)
+                                        .BlendMode(Glassier::Runtime::BlendMode::DestinationOut));
+            }
             const bool hovered = editor.hovered == layer.id || editor.hovered == group.id, chosen = editor.outlined && editor.pointer && (whole || editor.selection.contains(layer.id));
-            if ((!hovered && !chosen) || Hidden(editor, group) || Hidden(editor, layer)) continue;
-            if (const std::shared_ptr<const Outline> outline = OutlineFor(desk, group, layer); outline && !outline->Empty()) lines.push_back({outline, PlaceOf(editor, group, layer), chosen ? (whole ? kInGroup : kSelected) : kHovered});
+            if (!hovered && !chosen) continue;
+            if (const std::shared_ptr<const Outline> outline = OutlineFor(desk, group, layer); outline && !outline->Empty())
+                drawn.push_back(Line({outline, place, chosen ? (whole ? kInGroup : kSelected) : kHovered}, accent, origin, unit, zoom));
         }
     }
     const bool whole = editor.outlined && editor.pointer && editor.selection.contains(editor.Document().icon.id);
-    if (lines.empty() && !whole) return Spacer();
-    const Glassier::Color accent = Glassier::Components::AccentColor(Glassier::Appearance::Dark);
-    return Canvas([lines, accent, origin, unit, whole, zoom = editor.viewer.zoom, hero = HeroPoints(editor.viewer.platform), round = editor.viewer.platform == Idiom::WatchOS](GraphicsContext& context, Glassier::Size) {
-               const double gap = std::max(1.0, kLineGap * unit);
-               if (whole) {
-                   const double width = WidthAt(kSelected, zoom), out = gap + width / 2.0, side = hero * unit, edge = (1024.0 - hero) / 2.0 * unit;
-                   const Glassier::Rect around{origin.x + edge - out, origin.y + edge - out, side + 2.0 * out, side + 2.0 * out};
-                   context.Stroke(round ? Path::Ellipse(around) : Path::RoundedRectangle(around, kIconCorner * side + out), accent, {.width = width});
-               }
-               for (const Lines& each : lines) {
-                   if (each.place.scale <= 0.0) continue;
-                   const auto at = [&](Outline::Point p) { return Glassier::Point{origin.x + (512.0 + (p.x - 512.0) * each.place.scale + each.place.x) * unit, origin.y + (512.0 + (p.y - 512.0) * each.place.scale + each.place.y) * unit}; };
-                   Path path;
-                   const double width = WidthAt(each.look, zoom);
-                   for (const std::vector<Outline::Point>& line : each.outline->Around((gap + width / 2.0) / unit / each.place.scale)) {
-                       path.MoveTo(at(line.front()));
-                       for (std::size_t i = 1; i + 1 < line.size(); ++i) path.LineTo(at(line[i]));
-                       path.Close();
-                   }
-                   const auto mix = [&](float channel) { return std::lerp(channel, 1.0f, each.look.white); };
-                   context.Stroke(path, Glassier::Color{mix(accent.r), mix(accent.g), mix(accent.b), 1.0f}, {.width = width});
-               }
-           })
-        .AllowsHitTesting(false);
+    if (drawn.empty() && !whole) return Spacer();
+    std::vector<Element> all;
+    if (!drawn.empty()) {
+        all.push_back(ZStack({}, std::move(drawn)).Mask(Canvas([square, round](GraphicsContext& context, Glassier::Size size) {
+            context.Fill(Path::Rectangle({0.0, 0.0, size.width, size.height}), Glassier::Color{0.0f, 0.0f, 0.0f, static_cast<float>(kLineOutside)});
+            context.Fill(IconShape(square, round, 0.0), Glassier::Color{0.0f, 0.0f, 0.0f, 1.0f});
+        })));
+    }
+    if (whole) {
+        all.push_back(Canvas([square, round, accent, unit, zoom](GraphicsContext& context, Glassier::Size) {
+            const double width = WidthAt(kSelected, zoom);
+            context.Stroke(IconShape(square, round, std::max(1.0, kLineGap * unit) + width / 2.0), accent, {.width = width});
+        }));
+    }
+    return ZStack({}, std::move(all)).AllowsHitTesting(false);
 }
 
 Element GuideLines(const std::vector<Guide>& guides, Glassier::Point origin, double unit) {
