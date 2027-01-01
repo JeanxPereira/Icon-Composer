@@ -30,7 +30,7 @@ void Pictures::WhenReady(std::function<void()> told) {
     ready_ = std::move(told);
 }
 
-Pictures::Place Pictures::Ask(const std::string& name, std::uint64_t version, const Asked& asked, const std::function<std::shared_ptr<const IconDocument>()>& document, bool outline) {
+Pictures::Place Pictures::Ask(const std::string& name, std::uint64_t version, const Asked& asked, const std::function<std::shared_ptr<const IconDocument>()>& document, double outline) {
     const std::lock_guard lock(mutex_);
     Place& place = places_[name];
     if (place.version != version || place.asked != asked) {
@@ -55,10 +55,18 @@ std::shared_ptr<const Glassier::Image> Pictures::OfAsset(const std::string& name
     return Ask("~" + name, reinterpret_cast<std::uintptr_t>(bytes.get()), asked, [&] { return std::make_shared<const IconDocument>(AssetAlone(name, bytes)); }).image;
 }
 
-std::shared_ptr<const Outline> Pictures::OutlineOfAsset(const std::string& name, const Picture& bytes) {
+std::shared_ptr<const Outline> Pictures::OutlineOfAsset(const std::string& name, const Picture& bytes, double shown) {
     Asked asked;
     asked.side = OutlineSide, asked.mode = RenderMode::Disabled;
-    return Ask("|" + name, reinterpret_cast<std::uintptr_t>(bytes.get()), asked, [&] { return std::make_shared<const IconDocument>(AssetAlone(name, bytes, 0.5)); }, true).outline;
+    const double scale = OutlineScale(bytes, shown);
+    const std::uint64_t version = reinterpret_cast<std::uintptr_t>(bytes.get());
+    const std::string place = "|" + name + "|";
+    if (std::shared_ptr<const Outline> made = Ask(place + std::to_string(scale), version, asked, [&] { return std::make_shared<const IconDocument>(AssetAlone(name, bytes, 0.5 * scale)); }, scale).outline) return made;
+    // Until it is there, the one of another scale.
+    const std::lock_guard lock(mutex_);
+    for (auto each = places_.lower_bound(place); each != places_.end() && each->first.starts_with(place); ++each)
+        if (each->second.outline && each->second.version == version) return each->second.outline;
+    return nullptr;
 }
 
 std::string Pictures::ErrorOf(const std::string& place) const {
@@ -92,8 +100,8 @@ void Pictures::Run() {
         lock.unlock();
         if (!drawer) drawer = std::make_unique<IconDrawer>();
         const IconPicture picture = drawer->Draw(*request.document, request.asked);
-        const std::shared_ptr<const Glassier::Image> image = picture.error.empty() && !request.outline ? ToImage(picture) : nullptr;
-        const std::shared_ptr<const Outline> outline = picture.error.empty() && request.outline ? std::make_shared<const Outline>(OutlineOf(picture)) : nullptr;
+        const std::shared_ptr<const Glassier::Image> image = picture.error.empty() && request.outline == 0.0 ? ToImage(picture) : nullptr;
+        const std::shared_ptr<const Outline> outline = picture.error.empty() && request.outline != 0.0 ? std::make_shared<const Outline>(OutlineOf(picture, request.outline)) : nullptr;
         lock.lock();
         drawing_ = false;
         Place& place = places_[name];

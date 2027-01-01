@@ -35,13 +35,17 @@ Element IconGrid(Idiom platform, bool dark) {
 
 namespace {
 
-// How a member's lines are drawn, in the units of the canvas.
+// How a member's lines are drawn.
 struct Highlight {
     float white;    // of the accent, toward white
-    double width;
+    double width;   // points, where the canvas is at its own size or larger
 };
 constexpr Highlight kSelected{0.0f, 6.0}, kInGroup{0.4f, 5.0}, kHovered{0.667f, 3.0};
-constexpr double kLineGap = 4.0;
+constexpr double kLineGap = 4.0;       // from the shape, in the units of the canvas, and a point at least
+constexpr double kIconCorner = 0.26;   // of its side
+
+// A line is thinner on a canvas that is made smaller, less than the canvas is.
+double WidthAt(const Highlight& look, double zoom) { return zoom >= 1.0 ? look.width : std::max(2.0, look.width * std::pow(zoom, 1.0 / 1.4)); }
 
 struct Lines {
     std::shared_ptr<const Outline> outline;
@@ -59,23 +63,31 @@ Element Highlights(const Desk& desk, Glassier::Point origin, double unit) {
         for (const Member& layer : group.children) {
             const bool hovered = editor.hovered == layer.id || editor.hovered == group.id, chosen = editor.outlined && editor.pointer && (whole || editor.selection.contains(layer.id));
             if ((!hovered && !chosen) || Hidden(editor, group) || Hidden(editor, layer)) continue;
-            if (const std::shared_ptr<const Outline> outline = OutlineFor(desk, layer); outline && !outline->Empty()) lines.push_back({outline, PlaceOf(editor, group, layer), chosen ? (whole ? kInGroup : kSelected) : kHovered});
+            if (const std::shared_ptr<const Outline> outline = OutlineFor(desk, group, layer); outline && !outline->Empty()) lines.push_back({outline, PlaceOf(editor, group, layer), chosen ? (whole ? kInGroup : kSelected) : kHovered});
         }
     }
-    if (lines.empty()) return Spacer();
+    const bool whole = editor.outlined && editor.pointer && editor.selection.contains(editor.Document().icon.id);
+    if (lines.empty() && !whole) return Spacer();
     const Glassier::Color accent = Glassier::Components::AccentColor(Glassier::Appearance::Dark);
-    return Canvas([lines, accent, origin, unit](GraphicsContext& context, Glassier::Size) {
+    return Canvas([lines, accent, origin, unit, whole, zoom = editor.viewer.zoom, hero = HeroPoints(editor.viewer.platform), round = editor.viewer.platform == Idiom::WatchOS](GraphicsContext& context, Glassier::Size) {
+               const double gap = std::max(1.0, kLineGap * unit);
+               if (whole) {
+                   const double width = WidthAt(kSelected, zoom), out = gap + width / 2.0, side = hero * unit, edge = (1024.0 - hero) / 2.0 * unit;
+                   const Glassier::Rect around{origin.x + edge - out, origin.y + edge - out, side + 2.0 * out, side + 2.0 * out};
+                   context.Stroke(round ? Path::Ellipse(around) : Path::RoundedRectangle(around, kIconCorner * side + out), accent, {.width = width});
+               }
                for (const Lines& each : lines) {
                    if (each.place.scale <= 0.0) continue;
                    const auto at = [&](Outline::Point p) { return Glassier::Point{origin.x + (512.0 + (p.x - 512.0) * each.place.scale + each.place.x) * unit, origin.y + (512.0 + (p.y - 512.0) * each.place.scale + each.place.y) * unit}; };
                    Path path;
-                   for (const std::vector<Outline::Point>& line : each.outline->Around((kLineGap + each.look.width / 2.0) / each.place.scale)) {
+                   const double width = WidthAt(each.look, zoom);
+                   for (const std::vector<Outline::Point>& line : each.outline->Around((gap + width / 2.0) / unit / each.place.scale)) {
                        path.MoveTo(at(line.front()));
                        for (std::size_t i = 1; i + 1 < line.size(); ++i) path.LineTo(at(line[i]));
                        path.Close();
                    }
                    const auto mix = [&](float channel) { return std::lerp(channel, 1.0f, each.look.white); };
-                   context.Stroke(path, Glassier::Color{mix(accent.r), mix(accent.g), mix(accent.b), 1.0f}, {.width = std::max(1.0, each.look.width * unit)});
+                   context.Stroke(path, Glassier::Color{mix(accent.r), mix(accent.g), mix(accent.b), 1.0f}, {.width = width});
                }
            })
         .AllowsHitTesting(false);

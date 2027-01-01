@@ -86,6 +86,10 @@ public:
     std::pair<const IconDocument*, std::uint64_t> Steady() const;
     void Undo();
     void Redo();
+    // Shows what `edit` would make of the document, on the canvas alone, until the next edit or an empty one.
+    void Preview(const std::function<void(IconDocument&)>& edit);
+    // The document the canvas shows, and its number.
+    std::pair<const IconDocument*, std::uint64_t> Seen() const;
     // Sets `property` of every member selected at `slot`; none takes it out.
     void Set(std::string_view name, std::string_view property, Slot slot, const std::optional<Json::Value>& value, std::uint64_t gesture = 0);
     // The slot a section's rows edit: the one shown, of the section's component alone, or the base.
@@ -95,6 +99,7 @@ public:
 
     void AddGroup();
     void AddLayers(std::span<const std::filesystem::path> files);
+    void AddLayers(const std::vector<std::pair<std::filesystem::path, Picture>>& pictures);   // each under its file's name
     void ReplaceImage(const std::filesystem::path& picture, Slot slot);   // the layers' selected
     void RemoveSelected();
     void DuplicateSelected();
@@ -117,6 +122,10 @@ public:
     void CopyStyle() const;
     void PasteStyle();
     static bool CanPasteStyle();
+    // One property of it: for all and every variation, or what it is at one slot.
+    void CopyProperty(std::string_view property, std::optional<Slot> slot = {}) const;
+    void PasteProperty(std::string_view title, std::string_view property, std::optional<Slot> slot = {});
+    static bool CanPasteProperty(std::string_view property);
 
     // To the next power of two above or below, or to `zoom`, with the point `about` of the canvas (from its middle) where it is.
     void ZoomBy(int direction);
@@ -163,7 +172,8 @@ private:
     // The group a layer is put in, and before which of its layers; none without groups.
     std::pair<std::optional<MemberId>, std::size_t> PlaceForLayers() const;
     std::uint64_t gestures_ = 0;
-    std::optional<std::pair<IconDocument, std::uint64_t>> steady_;
+    std::optional<std::pair<IconDocument, std::uint64_t>> steady_, preview_;
+    std::uint64_t previews_ = 0;
     std::optional<std::chrono::steady_clock::time_point> guidesEnd_;
     std::jthread guidesAway_;   // tells the window when they go
 };

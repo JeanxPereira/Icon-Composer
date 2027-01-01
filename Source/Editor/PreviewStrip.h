@@ -6,7 +6,7 @@
 
 namespace IconComposer {
 
-inline constexpr double kStripWidth = 256.0, kLeastStrip = 220.0, kLeastCanvas = 340.0;
+inline constexpr double kLeastStrip = 220.0, kLeastCanvas = 340.0;
 
 struct PreviewStrip {
     Desk desk;

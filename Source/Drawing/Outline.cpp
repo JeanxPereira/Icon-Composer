@@ -15,9 +15,12 @@ namespace IconComposer {
 namespace {
 
 constexpr int kCells = 640;             // the canvas and a margin around it for the lines
-constexpr double kUnits = 2.0;          // of the canvas to a cell
-constexpr double kStart = 512.0 - kCells * kUnits / 2.0;
+constexpr double kUnits = 2.0;          // of the canvas to a cell, where the picture is read at its own size
+constexpr double kMargin = 60.0;        // cells, left around a shape as large as the canvas
 constexpr float kFar = 1e10f;
+
+// Where the cells begin: the middle of the canvas is theirs.
+double Start(double cell) { return 512.0 - kCells * cell / 2.0; }
 
 // The squared distances along one row or column (Felzenszwalb and Huttenlocher's transform).
 void Transform(std::span<float> values, int stride, int count) {
@@ -89,8 +92,9 @@ IconDocument AssetAlone(const std::string& name, const Picture& bytes, double sc
     return alone;
 }
 
-Outline OutlineOf(const IconPicture& picture) {
+Outline OutlineOf(const IconPicture& picture, double scale) {
     Outline made;
+    made.cell = kUnits / scale;
     if (picture.side < kCells) return made;
     // Half a unit of the canvas is a pixel of the picture: the cells are its pixels, those of its middle.
     const int first = (picture.side - kCells) / 2;
@@ -110,7 +114,7 @@ Outline OutlineOf(const IconPicture& picture) {
     }
     for (int x = 0; x < kCells; ++x) Transform(std::span(made.distance).subspan(x), kCells, kCells);
     for (int y = 0; y < kCells; ++y) Transform(std::span(made.distance).subspan(static_cast<std::size_t>(y) * kCells), 1, kCells);
-    for (float& each : made.distance) each = std::sqrt(each) * static_cast<float>(kUnits);
+    for (float& each : made.distance) each = std::sqrt(each) * static_cast<float>(made.cell);
 
     // The first cell and the last that show, each as far as it is covered.
     const auto ends = [](const std::vector<float>& covered) {
@@ -120,19 +124,20 @@ Outline OutlineOf(const IconPicture& picture) {
     };
     const auto [left, right] = ends(columns);
     const auto [top, bottom] = ends(rows);
-    made.frame = {kStart + left * kUnits, kStart + top * kUnits, (right - left) * kUnits, (bottom - top) * kUnits};
+    const double start = Start(made.cell);
+    made.frame = {start + left * made.cell, start + top * made.cell, (right - left) * made.cell, (bottom - top) * made.cell};
     return made;
 }
 
 bool Outline::Contains(Point at) const {
-    const int x = static_cast<int>(std::floor((at.x - kStart) / kUnits)), y = static_cast<int>(std::floor((at.y - kStart) / kUnits));
-    return !distance.empty() && x >= 0 && y >= 0 && x < kCells && y < kCells && distance[static_cast<std::size_t>(y) * kCells + x] < 0.5f * static_cast<float>(kUnits);
+    const int x = static_cast<int>(std::floor((at.x - Start(cell)) / cell)), y = static_cast<int>(std::floor((at.y - Start(cell)) / cell));
+    return !distance.empty() && x >= 0 && y >= 0 && x < kCells && y < kCells && distance[static_cast<std::size_t>(y) * kCells + x] < 0.5f * static_cast<float>(cell);
 }
 
 std::vector<std::vector<Outline::Point>> Outline::Around(double away) const {
     std::vector<std::vector<Point>> lines;
     if (distance.empty()) return lines;
-    const float level = static_cast<float>(std::clamp(away, 0.5, -kStart - 4.0 * kUnits));
+    const float level = static_cast<float>(std::clamp(away, 0.25 * cell, kMargin * cell));
     const auto at = [&](int x, int y) { return distance[static_cast<std::size_t>(y) * kCells + x]; };
     // Marching squares: an edge of a square is known by the cell it begins at and its way, and each has the one the line goes on to.
     enum Side { Top, Right, Bottom, Left };
@@ -174,25 +179,42 @@ std::vector<std::vector<Outline::Point>> Outline::Around(double away) const {
             }
         }
     }
+    const double start = Start(cell);
     const auto place = [&](int id) {
-        const int cell = id / 2, x = cell % kCells, y = cell / kCells;
+        const int from = id / 2, x = from % kCells, y = from / kCells;
         const bool down = id % 2 == 1;
         const float a = at(x, y), b = down ? at(x, y + 1) : at(x + 1, y);
         const double part = a == b ? 0.5 : static_cast<double>((level - a) / (b - a));
-        return Point{kStart + (x + 0.5 + (down ? 0.0 : part)) * kUnits, kStart + (y + 0.5 + (down ? part : 0.0)) * kUnits};
+        return Point{start + (x + 0.5 + (down ? 0.0 : part)) * cell, start + (y + 0.5 + (down ? part : 0.0)) * cell};
     };
-    for (const int start : begun) {
+    for (const int first : begun) {
         std::vector<Point> line;
-        int id = start;
+        int id = first;
         while (id >= 0 && next[id] >= 0) {
             line.push_back(place(id));
             id = std::exchange(next[id], -1);
         }
         if (line.size() < 8) continue;
         line.push_back(line.front());
-        lines.push_back(Simplified(line, 0.2));
+        lines.push_back(Simplified(line, 0.1 * cell));
     }
     return lines;
+}
+
+double OutlineScale(const Picture& bytes, double shown) {
+    std::optional<ArtSize> size = SvgSizeOf(bytes);
+    // A PNG's header begins with its width and height.
+    if (!size && bytes && bytes->size() >= 24 && std::string_view(reinterpret_cast<const char*>(bytes->data()) + 12, 4) == "IHDR") {
+        const auto number = [&](std::size_t at) {
+            double read = 0.0;
+            for (std::size_t i = at; i < at + 4; ++i) read = read * 256.0 + static_cast<double>(std::to_integer<unsigned>(static_cast<std::byte>((*bytes)[i])));
+            return read;
+        };
+        size = ArtSize{number(16), number(20)};
+    }
+    const double side = size ? std::max(size->width, size->height) : 0.0;
+    if (side <= 0.0) return 1.0;
+    return std::exp2(std::min(std::floor(std::log2(1024.0 / side)), std::max(0.0, std::ceil(std::log2(std::max(shown, 1.0))))));
 }
 
 std::optional<ArtSize> SvgSizeOf(const Picture& bytes) {

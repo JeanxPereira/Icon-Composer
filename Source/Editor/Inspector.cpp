@@ -27,7 +27,7 @@ template <class T> struct Choice {
     T value;
 };
 
-template <class T, std::size_t N> Element Picker(const Choice<T> (&choices)[N], const Shared<T>& now, std::function<void(T)> choose) {
+template <class T, std::size_t N> Element Picker(const Choice<T> (&choices)[N], const Shared<T>& now, std::function<void(T)> choose, std::function<void(std::optional<T>)> preview = {}) {
     std::vector<std::string> titles;
     int chosen = -1;
     for (std::size_t i = 0; i < N; ++i) {
@@ -36,7 +36,9 @@ template <class T, std::size_t N> Element Picker(const Choice<T> (&choices)[N], 
     }
     std::vector<T> values;
     for (const Choice<T>& choice : choices) values.push_back(choice.value);
-    Element button = PopUpButton(std::move(titles), chosen, [values = std::move(values), choose = std::move(choose)](int index) { choose(values[static_cast<std::size_t>(index)]); });
+    std::function<void(int)> over;
+    if (preview) over = [values, preview = std::move(preview)](int index) { preview(index >= 0 ? std::optional(values[static_cast<std::size_t>(index)]) : std::nullopt); };
+    Element button = PopUpButton(std::move(titles), chosen, [values = std::move(values), choose = std::move(choose)](int index) { choose(values[static_cast<std::size_t>(index)]); }, std::move(over));
     return now.mixed ? HStack(Center, 6.0, Text("Multiple", std::nullopt, HierarchicalLevel::Secondary), std::move(button)) : std::move(button);
 }
 
@@ -51,6 +53,11 @@ constexpr Choice<ShadowKind> kShadows[] = {{"Automatic", ShadowKind::Automatic},
 constexpr Shadow kShadow{ShadowKind::Neutral, 0.5};
 constexpr Translucency kTranslucency{true, 0.3};
 constexpr double kBlur = 0.5;   // the strength a blur is turned on with
+
+// The height's own mark: the two arrows beside a ruler that stands.
+Element HeightMark() {
+    return HStack({Center, -4.5}, SymbolImage("arrow.up.and.down"_symbol, 10.0, HierarchicalLevel::Secondary), SymbolImage("ruler"_symbol, 10.0, HierarchicalLevel::Secondary).RotationEffect(-90.0));
+}
 
 // The two colours of a gradient, and what exchanges them while the pointer is over them.
 struct ColorPair {
@@ -77,8 +84,8 @@ struct Rows {
         return FormCellRow(Element(std::move(row)).Id(id));
     }
 
-    Element Percent(const Shared<double>& now, std::function<void(double, std::uint64_t)> set) const {
-        return NumberField{.editor = editor, .value = now.value * 100.0, .mixed = now.mixed, .unit = "%", .least = 0.0, .most = 100.0, .set = [set = std::move(set)](double value, std::uint64_t gesture) { set(value / 100.0, gesture); }};
+    Element Percent(const Shared<double>& now, double initial, std::function<void(double, std::uint64_t)> set) const {
+        return NumberField{.editor = editor, .value = now.value * 100.0, .mixed = now.mixed, .unit = "%", .least = 0.0, .most = 100.0, .initial = initial * 100.0, .set = [set = std::move(set)](double value, std::uint64_t gesture) { set(value / 100.0, gesture); }};
     }
 
     // A switch, with a word before it where the members do not agree.
@@ -89,13 +96,19 @@ struct Rows {
 
     FormRowSpec Opacity(bool focused) const {
         return Row("Opacity", "square.on.square.intersection.dashed"_symbol, "opacity", SlotComponent::Appearance, focused, [*this](Slot slot) {
-            return Percent(SharedValue(*editor, "opacity", slot, 1.0), [editor = editor, slot](double value, std::uint64_t gesture) { editor->Set("Change Opacity", "opacity", slot, Written(value), gesture); });
+            return Percent(SharedValue(*editor, "opacity", slot, 1.0), 1.0, [editor = editor, slot](double value, std::uint64_t gesture) { editor->Set("Change Opacity", "opacity", slot, Written(value), gesture); });
         });
     }
 
     FormRowSpec Blend(bool focused) const {
         return Row("Blend Mode", "square.2.layers.3d"_symbol, "blend-mode", SlotComponent::Appearance, focused, [*this](Slot slot) {
-            return Picker(kBlendModes, SharedValue(*editor, "blend-mode", slot, BlendMode::Normal), std::function([editor = editor, slot](BlendMode mode) { editor->Set("Change Blend Mode", "blend-mode", slot, Written(mode)); }));
+            return Picker(kBlendModes, SharedValue(*editor, "blend-mode", slot, BlendMode::Normal), std::function([editor = editor, slot](BlendMode mode) { editor->Set("Change Blend Mode", "blend-mode", slot, Written(mode)); }),
+                          std::function([editor = editor, slot](std::optional<BlendMode> mode) {
+                              if (!mode) return editor->Preview({});
+                              editor->Preview([&](IconDocument& document) {
+                                  for (const Member* const member : editor->Selected()) SetValue(*document.Find(member->id), "blend-mode", editor->Kept(*member, "blend-mode", slot), Written(*mode));
+                              });
+                          }));
         });
     }
 
@@ -173,15 +186,15 @@ struct Rows {
     }
 
     // A switch and how much, for what a group has or has not.
-    Element Amount(const Shared<bool>& on, const Shared<double>& amount, std::function<void(bool, double, std::uint64_t)> set) const {
+    Element Amount(const Shared<bool>& on, const Shared<double>& amount, double initial, std::function<void(bool, double, std::uint64_t)> set) const {
         return HStack(Center, 8.0, Toggle(on, [set, now = amount.value](bool next) { set(next, now, 0); }),
-                      Percent(amount, [set, now = on.value](double next, std::uint64_t gesture) { set(now, next, gesture); }));
+                      Percent(amount, initial, [set, now = on.value](double next, std::uint64_t gesture) { set(now, next, gesture); }));
     }
 
     FormRowSpec Blur(bool focused) const {
         return Row("Blur", "custom.image.blur", "blur-material", SlotComponent::Appearance, focused, [*this](Slot slot) {
             const Shared<double> strength = SharedValue(*editor, "blur-material", slot, -1.0);   // none is no blur
-            return Amount({strength.value >= 0.0, strength.mixed}, {strength.value >= 0.0 ? strength.value : kBlur, strength.mixed}, [editor = editor, slot](bool on, double value, std::uint64_t gesture) {
+            return Amount({strength.value >= 0.0, strength.mixed}, {strength.value >= 0.0 ? strength.value : kBlur, strength.mixed}, kBlur, [editor = editor, slot](bool on, double value, std::uint64_t gesture) {
                 editor->Set("Change Blur", "blur-material", slot, on ? Written(value) : Json::Value(), gesture);
             });
         });
@@ -190,7 +203,7 @@ struct Rows {
     FormRowSpec Translucent(bool focused) const {
         return Row("Translucency", "custom.image.translucency", "translucency", SlotComponent::Appearance, focused, [*this](Slot slot) {
             const Shared<Translucency> now = SharedValue(*editor, "translucency", slot, kTranslucency);
-            return Amount({now.value.enabled, now.mixed}, {now.value.value, now.mixed}, [editor = editor, slot](bool on, double value, std::uint64_t gesture) {
+            return Amount({now.value.enabled, now.mixed}, {now.value.value, now.mixed}, kTranslucency.value, [editor = editor, slot](bool on, double value, std::uint64_t gesture) {
                 editor->Set("Change Translucency", "translucency", slot, Written(Translucency{on, value}), gesture);
             });
         });
@@ -201,7 +214,7 @@ struct Rows {
             const Shared<Shadow> now = SharedValue(*editor, "shadow", slot, kShadow);
             const auto set = [editor = editor, slot](ShadowKind kind, double opacity, std::uint64_t gesture) { editor->Set("Change Shadow", "shadow", slot, Written(Shadow{kind, opacity}), gesture); };
             return HStack(Center, 8.0, Picker(kShadows, Shared<ShadowKind>{now.value.kind, now.mixed}, std::function([set, opacity = now.value.opacity](ShadowKind kind) { set(kind, opacity, 0); })),
-                          Percent({now.value.opacity, now.mixed}, [set, kind = now.value.kind](double value, std::uint64_t gesture) { set(kind, value, gesture); }));
+                          Percent({now.value.opacity, now.mixed}, kShadow.opacity, [set, kind = now.value.kind](double value, std::uint64_t gesture) { set(kind, value, gesture); }));
         });
     }
 
@@ -220,9 +233,9 @@ struct Rows {
             };
             const double strength = now.value.strength, depth = now.value.depth;
             Element fields = VStack(Trailing, 6.0,
-                                    Element(NumberField{.editor = editor, .value = strength * 100.0, .mixed = now.mixed, .unit = "%", .symbol = "gauge.chart.lefthalf.righthalf", .least = -100.0, .most = 100.0,
+                                    Element(NumberField{.editor = editor, .value = strength * 100.0, .mixed = now.mixed, .unit = "%", .symbol = "gauge.chart.lefthalf.righthalf", .least = -100.0, .most = 100.0, .initial = 0.0,
                                                         .set = [set, depth](double value, std::uint64_t gesture) { set(value / 100.0, depth, gesture); }}).Help("Strength"),
-                                    Element(NumberField{.editor = editor, .value = depth * 100.0, .mixed = now.mixed, .unit = "%", .symbol = "gauge.chart.lefthalf.righthalf", .least = 0.0, .most = 100.0,
+                                    Element(NumberField{.editor = editor, .value = depth * 100.0, .mixed = now.mixed, .unit = "%", .least = 0.0, .most = 100.0, .initial = 50.0, .mark = HeightMark,
                                                         .set = [set, strength](double value, std::uint64_t gesture) { set(strength, value / 100.0, gesture); }}).Help("Height"));
             return HStack(Center, 0.0, Element(RefractivityGrid{editor, strength, depth, set}), Spacer(8.0), std::move(fields));
         };
@@ -272,7 +285,7 @@ struct Rows {
     FormRowSpec Layout(bool focused) const {
         const auto field = [*this](Slot slot, std::string letter, double Position::* part) {
             const Shared<Position> now = SharedValue(*editor, "position", slot, Position{});
-            NumberField made{.editor = editor, .value = now.value.*part, .mixed = now.mixed, .unit = "pt", .letter = std::move(letter), .linear = 1.0, .exponent = 1.375, .factor = 0.125};
+            NumberField made{.editor = editor, .value = now.value.*part, .mixed = now.mixed, .unit = "pt", .letter = std::move(letter), .linear = 1.0, .exponent = 1.375, .factor = 0.125, .initial = part == &Position::scale ? 100.0 : 0.0};
             if (part == &Position::scale) made.value *= 100.0, made.unit = "%", made.letter = {}, made.symbol = "arrow.down.left.and.arrow.up.right"_symbol, made.linear = 0.5, made.exponent = 1.0, made.factor = 0.0;
             // Each member keeps the rest of its own place.
             made.set = [editor = editor, slot, part](double value, std::uint64_t gesture) {

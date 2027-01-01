@@ -22,6 +22,11 @@ Stored Of(bool value) {
     stored.kind = Stored::Kind::Boolean, stored.boolean = value;
     return stored;
 }
+Stored Of(double value) {
+    Stored stored;
+    stored.kind = Stored::Kind::Real, stored.real = value;
+    return stored;
+}
 Stored Of(const std::vector<double>& values) {
     Stored stored;
     stored.kind = Stored::Kind::Array;
@@ -34,6 +39,9 @@ Stored Of(const std::vector<double>& values) {
 
 void Take(std::string_view key, bool& into) {
     if (const std::optional<Stored> stored = Preferences::CopyValue(kDomain, key); stored && stored->kind == Stored::Kind::Boolean) into = stored->boolean;
+}
+void Take(std::string_view key, double& into) {
+    if (const std::optional<Stored> stored = Preferences::CopyValue(kDomain, key); stored && stored->kind == Stored::Kind::Real) into = stored->real;
 }
 void Take(const Stored& from, std::string_view key, std::vector<double>& into) {
     const Stored* const held = from.Find(key);
@@ -49,6 +57,7 @@ Settings Kept() {
     Take("SnapToGuides", settings.snapsToGuides);
     Take("ShowPreviewStrip", settings.showsPreviewStrip);
     Take("PreviewStripAllScales", settings.showsEveryScale);
+    Take("preview-strip-width", settings.stripWidth);
     if (const std::optional<Stored> sizes = Preferences::CopyValue(kDomain, "previewSizeCustomizations"))
         for (const auto& [platform, choice] : sizes->entries) {
             SizeChoice& into = settings.sizes[platform];
@@ -77,7 +86,7 @@ void Settings::Keep() const {
     }
     for (const IconColor& color : recentColors) colors.items.emplace_back().text = Written(color).AsString().value_or(std::string());
     std::string error;
-    if (!Preferences::SetValues(kDomain, {{"SnapToGuides", Of(snapsToGuides)}, {"ShowPreviewStrip", Of(showsPreviewStrip)}, {"PreviewStripAllScales", Of(showsEveryScale)},
+    if (!Preferences::SetValues(kDomain, {{"SnapToGuides", Of(snapsToGuides)}, {"ShowPreviewStrip", Of(showsPreviewStrip)}, {"PreviewStripAllScales", Of(showsEveryScale)}, {"preview-strip-width", Of(stripWidth)},
                                           {"previewSizeCustomizations", std::move(choices)}, {"recentIconColors", std::move(colors)}}, &error))
         std::fprintf(stderr, "Icon Composer: its settings were not kept: %s\n", error.c_str());
 }

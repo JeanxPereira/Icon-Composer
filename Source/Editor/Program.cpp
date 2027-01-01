@@ -2,6 +2,7 @@
 
 #include "Editor/Commands.h"
 #include "Editor/Open.h"
+#include "Editor/Settings.h"
 
 #include <Glassier/Platform/Clipboard.h>
 #include <Glassier/Platform/FileChooser.h>
@@ -219,6 +220,7 @@ private:
             return editor->Tell(), false;
         };
         options.closed = [this, weak] {
+            Settings::Get().Keep();   // the strip's width, which no choice keeps
             application_.Perform([this, weak] { std::erase(windows_, weak.lock()); });
         };
         std::optional<App::WindowContent> content = PrepareEditor(window->desk, assets_, options, error);

@@ -14,7 +14,7 @@ using namespace Glassier::UI;
 static Element Detail(const Desk& desk) {
     Element canvas = Element(IconCanvas{desk}).Id("canvas");
     if (!Settings::Get().showsPreviewStrip || desk.editor->Platforms().empty()) return canvas;
-    return HSplitView({Element(PreviewStrip{desk}).Id("strip").Frame({.minWidth = kLeastStrip, .idealWidth = kStripWidth}), std::move(canvas).Frame({.minWidth = kLeastCanvas}).LayoutPriority(1.0)});
+    return HSplitView({Element(PreviewStrip{desk}).Id("strip").Frame({.minWidth = kLeastStrip, .idealWidth = Settings::Get().stripWidth}), std::move(canvas).Frame({.minWidth = kLeastCanvas}).LayoutPriority(1.0)});
 }
 
 Element EditorWindow::body() {

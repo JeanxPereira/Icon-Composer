@@ -29,6 +29,12 @@ template <class T> Shared<T> SharedValue(const Editor& editor, std::string_view 
     return {first.value_or(missing), mixed};
 }
 
+// Whether the pointer is over the row a field is in: the field then offers the value it begins with.
+struct OverRowKey {
+    using Value = bool;
+    static bool DefaultValue() { return false; }
+};
+
 // A number that is typed, or dragged from anywhere over it.
 struct NumberField {
     std::shared_ptr<Editor> editor;
@@ -37,6 +43,8 @@ struct NumberField {
     std::string unit = {}, symbol = {}, letter = {};   // after it, and before it
     double linear = 0.5, exponent = 1.0, factor = 0.0;   // how the drag's points become the value's
     double least = -1e9, most = 1e9;
+    std::optional<double> initial = {};
+    std::function<UI::Element()> mark = {};   // drawn in the symbol's place
     std::function<void(double, std::uint64_t)> set = {};
     UI::State<std::string> written = std::string();
     UI::State<bool> focused = false;

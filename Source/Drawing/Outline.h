@@ -21,6 +21,7 @@ struct Outline {
 
     Frame frame;                    // of what shows, in the units of an icon's canvas of 1024
     std::vector<float> distance;    // from the shape, 0 in it, at the middle of each cell
+    double cell = 2.0;              // the side of a cell, in the same units
 
     bool Empty() const { return frame.width <= 0.0 || frame.height <= 0.0; }
     bool Contains(Point at) const;
@@ -28,10 +29,13 @@ struct Outline {
     std::vector<std::vector<Point>> Around(double away) const;
 };
 
-// The document OutlineOf reads the picture of: the asset alone, at half its size, so that the icon's own corners take nothing of it.
-inline constexpr int OutlineSide = 1024;
 IconDocument AssetAlone(const std::string& name, const Picture& bytes, double scale = 1.0);
-Outline OutlineOf(const IconPicture& picture);
+
+// OutlineOf reads the picture of the asset alone, `scale` times its size and then half of that, so that the icon's own corners take nothing of it.
+inline constexpr int OutlineSide = 1024;
+Outline OutlineOf(const IconPicture& picture, double scale);
+// The scale to read an asset's outline at, a power of two, for one that is drawn `shown` times its size: as large as it shows, within the canvas.
+double OutlineScale(const Picture& bytes, double shown);
 
 // The size of an SVG's own canvas in its units: its viewBox's, else its width and height. None for another picture.
 struct ArtSize {

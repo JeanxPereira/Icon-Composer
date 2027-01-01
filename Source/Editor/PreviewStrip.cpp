@@ -131,6 +131,7 @@ Element PreviewStrip::body() {
                       Element(StripRow{desk, Size{}, std::min(width - 2.0 * kSides, kMostHero), Binding<bool>(focused)}).Padding(kSides));
     });
     return std::move(strip)
+        .OnGeometryChange([](const GeometryProxy& proxy) { return proxy.GetSize().width; }, [](double now) { Settings::Get().stripWidth = now; })
         .Focusable()
         .FocusEffectDisabled()
         .Focused(focused)

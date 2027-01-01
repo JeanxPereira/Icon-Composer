@@ -86,13 +86,24 @@ std::vector<double> EffectiveSizes(Idiom platform, bool shared) {
     return sizes;
 }
 
+// The person's own sizes among them, at the scales the platform has.
+static std::vector<PointSize> ExportedSizes(const Editor& editor, Idiom platform) {
+    std::vector<PointSize> sizes;
+    const std::vector<PointSize> own = SizesOf(platform, false), others = SizesOf(platform, editor.SharedSquares());
+    for (const double points : EffectiveSizes(platform, editor.SharedSquares())) {
+        if (const auto known = std::ranges::find(own, points, &PointSize::points); known != own.end()) sizes.push_back(*known);
+        else if (!std::ranges::contains(others, points, &PointSize::points)) sizes.push_back(platform == Idiom::IOS ? PointSize{points, 2, 3} : platform == Idiom::MacOS ? PointSize{points, 1, 2} : PointSize{points, 2, 2});
+    }
+    return sizes;
+}
+
 std::vector<ExportPicture> PicturesOf(const Editor& editor, const ExportChoice& choice) {
     std::vector<ExportPicture> pictures;
     for (const Idiom platform : choice.platform ? std::vector{*choice.platform} : editor.Platforms()) {
         const PointSize hero{HeroPoints(platform), 1, 1};
         std::vector<PointSize> sizes{choice.points > 0.0 ? PointSize{choice.points, choice.scale, choice.scale} : hero};
         if (choice.everySize) {
-            sizes = SizesOf(platform, false);
+            sizes = ExportedSizes(editor, platform);
             sizes.insert(sizes.begin(), hero);
         }
         for (const Rendition rendition : kRenditions) {
@@ -129,7 +140,7 @@ Element ExportSheet::body() {
     // A size is of one platform: of all of them there are the full one and every one.
     std::vector<std::pair<double, int>> scaled{{0.0, 1}};
     if (choice.platform)
-        for (const PointSize& each : SizesOf(*choice.platform, false))
+        for (const PointSize& each : ExportedSizes(*editor, *choice.platform))
             for (int scale = each.least; scale <= each.most; ++scale) scaled.emplace_back(each.points, scale), sizes.push_back(Number(each.points) + " pt @" + std::to_string(scale) + "x");
     sizes.insert(sizes.end(), {"", "All"});
     const int place = std::min(*size, static_cast<int>(sizes.size()) - 1);

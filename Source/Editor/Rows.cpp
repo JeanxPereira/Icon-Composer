@@ -72,15 +72,20 @@ Element NumberField::body() {
         if (*written == Shown(value)) return;
         if (const std::optional<double> read = Evaluated(*written, value)) put(*read, 0);
     };
-    const auto step = [put, value = value, editor = editor](double by) { return [=] { return put(value + by, 0), true; }; };
     std::vector<Element> parts;
-    if (!letter.empty()) parts.push_back(Text(letter, 10.0, HierarchicalLevel::Secondary));
-    if (!symbol.empty()) parts.push_back(SymbolImage(symbol, 10.0, HierarchicalLevel::Secondary));
+    if (initial && Env<OverRowKey>())
+        parts.push_back(PlainButton(SymbolImage("arrow.counterclockwise"_symbol, 10.0, HierarchicalLevel::Secondary).ContentShape(), [put, initial = *initial] { put(initial, 0); }).AccessibilityLabel("Reset value").Help("Reset value"));
+    else if (mark) parts.push_back(mark());
+    else if (!letter.empty()) parts.push_back(Text(letter, 10.0, HierarchicalLevel::Secondary));
+    else if (!symbol.empty()) parts.push_back(SymbolImage(symbol, 10.0, HierarchicalLevel::Secondary));
     if (*focused) {
-        parts.push_back(PlainTextField("", Binding<std::string>(written), {.submit = [commit, focused = focused] { commit(), focused = false; }})
-                            .Focused(focused)
-                            .OnKeyPress(Key::Up, step(1.0))
-                            .OnKeyPress(Key::Down, step(-1.0)));
+        parts.push_back(PlainTextField("", Binding<std::string>(written), {.submit = [commit, focused = focused] { commit(), focused = false; }, .keys = [put, written = written, value = value, least = least, most = most](const Glassier::Runtime::KeyPress& press) {
+                                if (press.key != Key::Up && press.key != Key::Down) return false;
+                                const double next = std::clamp(Evaluated(*written, value).value_or(value) + (press.key == Key::Up ? 1.0 : -1.0) * (press.modifiers.shift ? 10.0 : 1.0), least, most);
+                                written = Shown(next);
+                                return put(next, 0), true;
+                            }})
+                            .Focused(focused));
     } else {
         parts.push_back(Spacer(0.0));
         parts.push_back(mixed ? Text("Multiple", 11.0, HierarchicalLevel::Secondary).LineLimit(1) : Text(Shown(value)).LineLimit(1));
@@ -124,10 +129,20 @@ Element ScopeMenu(std::string chosen, std::vector<MenuItem> items, State<bool> o
 
 Element PropertyRow::body() {
     const std::shared_ptr<Editor> editor = desk.editor;
+    const auto menu = [editor, property = property, title = title](std::string what, std::optional<Slot> slot) {
+        return [=] {
+            return std::vector<MenuItem>{{.title = "Copy " + std::string(slot ? "" : "All ") + what, .symbol = "document.on.document"_symbol, .action = [=] { editor->CopyProperty(property, slot), editor->Tell(); }},
+                                         {.title = "Paste " + what, .enabled = Editor::CanPasteProperty(property), .symbol = "document.on.clipboard"_symbol, .action = [=] { editor->PasteProperty(title, property, slot); }}};
+        };
+    };
     const auto line = [&](int index, std::string name, bool primary, Element accessory, Slot slot) {
-        Element first = HStack({Center, 0.0}, HStack({Center, 4.0}, std::move(accessory).Frame({.width = 22.0}), Text(std::move(name), std::nullopt, primary ? HierarchicalLevel::Primary : HierarchicalLevel::Secondary)),
-                               Spacer(), value(slot));
+        const bool offers = *over == index;
+        Element label = HStack({Center, 4.0}, std::move(accessory).Frame({.width = 22.0}), Text(std::move(name), std::nullopt, primary ? HierarchicalLevel::Primary : HierarchicalLevel::Secondary))
+                            .ContentShape()
+                            .ContextMenu(std::function<std::vector<MenuItem>()>(menu(primary ? title + " Variants" : title, primary ? std::nullopt : std::optional(slot))));
+        Element first = HStack({Center, 0.0}, std::move(label), Spacer(), value(slot).Environment<OverRowKey>(offers));
         std::optional<Element> second = below ? below(slot) : std::nullopt;
+        if (second) second = std::move(*second).Environment<OverRowKey>(offers);
         Element whole = second ? VStack(Trailing, 6.0, std::move(first), std::move(*second)) : std::move(first);
         return std::move(whole).ContentShape().OnHover([over = over, index](bool now) { over.Update([now, index](int& at) { at = now ? index : at == index ? -1 : at; }); });
     };

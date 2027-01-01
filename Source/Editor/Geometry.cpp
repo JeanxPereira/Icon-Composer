@@ -12,16 +12,16 @@ Position PlaceOf(const Editor& editor, const Member& group, const Member& layer)
     return {outer.scale * inner.scale, outer.scale * inner.x + outer.x, outer.scale * inner.y + outer.y};
 }
 
-std::shared_ptr<const Outline> OutlineFor(const Desk& desk, const Member& layer) {
+std::shared_ptr<const Outline> OutlineFor(const Desk& desk, const Member& group, const Member& layer) {
     const std::string name = Resolve<std::string>(layer, "image-name", desk.editor->Shown()).value_or(std::string());
     const auto held = desk.editor->Document().assets.find(name);
-    return held != desk.editor->Document().assets.end() ? desk.pictures->OutlineOfAsset(name, held->second) : nullptr;
+    return held != desk.editor->Document().assets.end() ? desk.pictures->OutlineOfAsset(name, held->second, PlaceOf(*desk.editor, group, layer).scale) : nullptr;
 }
 
 bool Hidden(const Editor& editor, const Member& member) { return Resolve<bool>(member, "hidden", editor.Shown()).value_or(false); }
 
 std::optional<Glassier::Rect> FrameOf(const Desk& desk, const Member& group, const Member& layer) {
-    const std::shared_ptr<const Outline> outline = OutlineFor(desk, layer);
+    const std::shared_ptr<const Outline> outline = OutlineFor(desk, group, layer);
     if (!outline || outline->Empty()) return std::nullopt;
     const Position place = PlaceOf(*desk.editor, group, layer);
     const Outline::Frame& frame = outline->frame;
@@ -35,7 +35,7 @@ std::optional<MemberId> LayerAt(const Desk& desk, Glassier::Point at) {
         if (Hidden(editor, group)) continue;
         for (const Member& layer : group.children) {
             if (Hidden(editor, layer)) continue;
-            const std::shared_ptr<const Outline> outline = OutlineFor(desk, layer);
+            const std::shared_ptr<const Outline> outline = OutlineFor(desk, group, layer);
             const Position place = PlaceOf(editor, group, layer);
             if (outline && place.scale > 0.0 && outline->Contains({512.0 + (at.x - place.x - 512.0) / place.scale, 512.0 + (at.y - place.y - 512.0) / place.scale})) return layer.id;
         }

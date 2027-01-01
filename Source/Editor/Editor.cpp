@@ -1,6 +1,10 @@
 #include "Editor/Editor.h"
 
+#include <Glassier/Platform/Clipboard.h>
+#include <Glassier/Platform/ImageIo.h>
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <condition_variable>
 #include <fstream>
@@ -26,6 +30,12 @@ Picture ReadPicture(const fs::path& file) {
     const std::vector<char> bytes{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
     const auto* const first = reinterpret_cast<const std::byte*>(bytes.data());
     return std::make_shared<const std::vector<std::byte>>(first, first + bytes.size());
+}
+
+bool IsPicture(const fs::path& file) {
+    std::string extension = Utf8(file.extension());
+    std::ranges::transform(extension, extension.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; });
+    return std::ranges::contains(std::array{".svg", ".png", ".jpg", ".jpeg", ".heic", ".heif", ".webp"}, extension);
 }
 
 bool HasSpecular(const Json::Value* value) {
@@ -162,6 +172,7 @@ void Editor::Look(const std::function<void(Viewer&)>& change) {
 }
 
 void Editor::Edit(std::string_view name, const std::function<void(IconDocument&)>& edit, std::uint64_t gesture) {
+    preview_.reset();
     if (gesture == 0) steady_.reset();
     else if (!steady_) steady_.emplace(Document(), history.Version());
     history.Edit(name, edit, gesture);
@@ -179,13 +190,28 @@ std::pair<const IconDocument*, std::uint64_t> Editor::Steady() const {
     return steady_ ? std::pair(&steady_->first, steady_->second) : std::pair(&Document(), history.Version());
 }
 
+void Editor::Preview(const std::function<void(IconDocument&)>& edit) {
+    if (!edit && !preview_) return;
+    preview_.reset();
+    if (edit) {
+        // Numbers of its own, which no state of the history has.
+        preview_.emplace(Document(), (std::uint64_t{1} << 63) + ++previews_);
+        edit(preview_->first);
+    }
+    Tell();
+}
+
+std::pair<const IconDocument*, std::uint64_t> Editor::Seen() const { return preview_ ? std::pair(&preview_->first, preview_->second) : std::pair(&Document(), history.Version()); }
+
 void Editor::Undo() {
+    preview_.reset();
     history.Undo();
     std::erase_if(selection, [this](MemberId id) { return Document().Find(id) == nullptr; });
     Tell();
 }
 
 void Editor::Redo() {
+    preview_.reset();
     history.Redo();
     std::erase_if(selection, [this](MemberId id) { return Document().Find(id) == nullptr; });
     Tell();
@@ -234,11 +260,15 @@ std::pair<std::optional<MemberId>, std::size_t> Editor::PlaceForLayers() const {
 }
 
 void Editor::AddLayers(std::span<const fs::path> files) {
-    const auto [into, place] = PlaceForLayers();
     std::vector<std::pair<fs::path, Picture>> pictures;
     for (const fs::path& path : files)
         if (Picture picture = ReadPicture(path)) pictures.emplace_back(path, std::move(picture));
+    AddLayers(pictures);
+}
+
+void Editor::AddLayers(const std::vector<std::pair<fs::path, Picture>>& pictures) {
     if (pictures.empty()) return;
+    const auto [into, place] = PlaceForLayers();
     std::set<MemberId> added;
     Edit(pictures.size() > 1 ? "Add Layers" : "Add Layer", [&](IconDocument& document) {
         if (!into) document.icon.children.push_back(document.NewMember());
@@ -393,11 +423,28 @@ struct Pasteboard {
     std::vector<Member> members;
     std::map<std::string, Picture> pictures;
     std::optional<Json::Value> style;
+    std::uint64_t changes = 0;   // the system's clipboard as it was: what has come to it since is newer
 };
 Pasteboard& Board() {
     static Pasteboard board;
     return board;
 }
+
+// The pictures other programs put on the clipboard after what was copied here.
+struct Brought {
+    std::vector<fs::path> files;
+    bool image = false;
+};
+const Brought& FromOthers() {
+    static Brought brought;
+    static std::optional<std::uint64_t> read;
+    const std::uint64_t now = Glassier::Platform::ClipboardChanges();
+    if (read == now) return brought;
+    read = now, brought = {.files = Glassier::Platform::ClipboardFiles(), .image = Glassier::Platform::ClipboardHasImage()};
+    std::erase_if(brought.files, [](const fs::path& file) { return !IsPicture(file); });
+    return brought;
+}
+bool BoardIsNewest() { return !Board().members.empty() && Board().changes == Glassier::Platform::ClipboardChanges(); }
 
 // How a member of a kind looks: neither where it is, whether it shows, nor its picture.
 std::vector<std::string_view> StyleOf(bool icon, bool layer) {
@@ -415,7 +462,7 @@ void Editor::Copy() const {
     const SelectionKind kind = Kind();
     if (kind == SelectionKind::None || kind == SelectionKind::Icon) return;
     Pasteboard& board = Board();
-    board.groups = kind != SelectionKind::Layers, board.members.clear(), board.pictures.clear();
+    board.changes = Glassier::Platform::ClipboardChanges(), board.groups = kind != SelectionKind::Layers, board.members.clear(), board.pictures.clear();
     // Their groups, with the pictures they use.
     IconDocument held;
     Member loose;
@@ -435,10 +482,22 @@ void Editor::Cut() {
     RemoveSelected();
 }
 
-bool Editor::CanPaste() { return !Board().members.empty(); }
+bool Editor::CanPaste() {
+    if (!Board().members.empty()) return true;
+    const Brought& brought = FromOthers();
+    return brought.image || !brought.files.empty();
+}
 
 void Editor::Paste() {
     const Pasteboard& board = Board();
+    if (!BoardIsNewest()) {
+        if (const std::vector<fs::path> files = FromOthers().files; !files.empty()) return AddLayers(files);
+        if (FromOthers().image) {
+            const std::vector<std::uint8_t> png = Glassier::PngBytes(Glassier::Platform::ClipboardImage());
+            const auto* const first = reinterpret_cast<const std::byte*>(png.data());
+            if (!png.empty()) return AddLayers({{"Image.png", std::make_shared<const std::vector<std::byte>>(first, first + png.size())}});
+        }
+    }
     if (board.members.empty()) return;
     const auto [into, place] = PlaceForLayers();
     // Groups go over the first one that is selected, or that holds what is.
@@ -481,6 +540,46 @@ void Editor::CopyStyle() const {
             if (const Json::Value* const value = member.properties.Find(key)) style.Set(key, *value);
     }
     Board().style = std::move(style);
+}
+
+void Editor::CopyProperty(std::string_view property, std::optional<Slot> slot) const {
+    const std::vector<const Member*> members = Selected();
+    if (members.empty()) return;
+    Json::Value style = Json::Value::Object();
+    style.Set(property, Json::Value());
+    if (slot) {
+        if (const Json::Value* const value = Resolve(*members.front(), property, *slot)) style.Set(property, *value);
+    } else {
+        for (const std::string& key : KeysOf(property))
+            if (const Json::Value* const value = members.front()->properties.Find(key)) style.Set(key, *value);
+    }
+    Board().style = std::move(style);
+}
+
+bool Editor::CanPasteProperty(std::string_view property) { return Board().style && Board().style->Find(property) != nullptr; }
+
+void Editor::PasteProperty(std::string_view title, std::string_view property, std::optional<Slot> slot) {
+    if (!CanPasteProperty(property)) return;
+    const Json::Value& style = *Board().style;
+    std::vector<MemberId> ids;
+    for (const Member* const member : Selected()) ids.push_back(member->id);
+    Edit("Paste " + std::string(title), [&](IconDocument& document) {
+        for (const MemberId id : ids) {
+            Member& member = *document.Find(id);
+            for (const std::string& key : KeysOf(property)) {
+                const Json::Value* const value = style.Find(key);
+                const bool held = value != nullptr && value->GetKind() != Json::Value::Kind::Null;
+                if (slot) {
+                    if (held && key == property) SetValue(member, property, *slot, *value);
+                } else if (held) {
+                    member.properties.Set(key, *value);
+                } else {
+                    member.properties.Erase(key);
+                }
+            }
+        }
+        if (property == "refractivity" || property == "specular") WriteFeatures(document);
+    });
 }
 
 bool Editor::CanPasteStyle() { return Board().style.has_value(); }

@@ -193,11 +193,12 @@ Element IconCanvas::body() {
         editor->room = room, editor->side = side;
         const double across = std::max(0.0, (side + 2.0 * kPadding - room.width) / 2.0), down = std::max(0.0, (side + 2.0 * kPadding - room.height) / 2.0);
         viewer.pan = {std::clamp(viewer.pan.x, -across, across), std::clamp(viewer.pan.y, -down, down)};
-        const auto picture = desk.pictures->Of("0 canvas", editor->Document(), editor->history.Version(),
+        const auto [seen, version] = editor->Seen();
+        const auto picture = desk.pictures->Of("0 canvas", *seen, version,
                                                AskFor(*editor, viewer.platform, viewer.rendition, side, scale));
         // The outlines are made beside the picture, so that the first press already finds what is under it.
         for (const Member& group : editor->Document().icon.children)
-            for (const Member& layer : group.children) (void)OutlineFor(desk, layer);
+            for (const Member& layer : group.children) (void)OutlineFor(desk, group, layer);
         Element shown = picture ? UI::Picture(picture) : Element(Spacer());
         if (viewer.grid) shown = std::move(shown).Overlay(IconGrid(viewer.platform, viewer.darkGrid));
 

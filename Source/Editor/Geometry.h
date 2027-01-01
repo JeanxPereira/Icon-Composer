@@ -14,7 +14,7 @@ namespace IconComposer {
 Position PlaceOf(const Editor& editor, const Member& group, const Member& layer);
 bool Hidden(const Editor& editor, const Member& member);
 // Null until the shape of its picture is there.
-std::shared_ptr<const Outline> OutlineFor(const Desk& desk, const Member& layer);
+std::shared_ptr<const Outline> OutlineFor(const Desk& desk, const Member& group, const Member& layer);
 std::optional<Glassier::Rect> FrameOf(const Desk& desk, const Member& group, const Member& layer);
 std::optional<MemberId> LayerAt(const Desk& desk, Glassier::Point at);
 // The frames of the members selected, those whose shapes are there.

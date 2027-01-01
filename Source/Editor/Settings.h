@@ -18,6 +18,7 @@ struct SizeChoice {
 
 struct Settings {
     bool snapsToGuides = true, showsPreviewStrip = false, showsEveryScale = false;
+    double stripWidth = 256.0;
     std::map<std::string, SizeChoice> sizes;   // by KeyOf (Export.h)
     std::vector<IconColor> recentColors;       // the newest first
 

@@ -35,8 +35,8 @@ public:
     std::shared_ptr<const Glassier::Image> Of(const std::string& place, const IconDocument& document, std::uint64_t version, const Asked& asked);
     // An asset by itself, a square of `side` pixels.
     std::shared_ptr<const Glassier::Image> OfAsset(const std::string& name, const Picture& bytes, int side);
-    // The shape of an asset; null until it is there.
-    std::shared_ptr<const Outline> OutlineOfAsset(const std::string& name, const Picture& bytes);
+    // The shape of an asset that is drawn `shown` times its size; null until there is one.
+    std::shared_ptr<const Outline> OutlineOfAsset(const std::string& name, const Picture& bytes, double shown);
     // What could not be drawn of a place's last picture.
     std::string ErrorOf(const std::string& place) const;
     // Every picture asked for is there.
@@ -49,7 +49,7 @@ private:
         std::shared_ptr<const IconDocument> document;
         std::uint64_t version{};
         Asked asked;
-        bool outline = false;   // the shape is wanted, not the picture
+        double outline = 0.0;   // the scale of the shape, where that is wanted and not the picture
     };
     struct Place {
         std::optional<Request> wanted;
@@ -59,7 +59,7 @@ private:
         std::shared_ptr<const Outline> outline;
         std::string error;
     };
-    Place Ask(const std::string& place, std::uint64_t version, const Asked& asked, const std::function<std::shared_ptr<const IconDocument>()>& document, bool outline = false);
+    Place Ask(const std::string& place, std::uint64_t version, const Asked& asked, const std::function<std::shared_ptr<const IconDocument>()>& document, double outline = 0.0);
     void Run();
 
     mutable std::mutex mutex_;
