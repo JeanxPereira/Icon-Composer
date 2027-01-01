@@ -58,12 +58,13 @@ struct NameField {
     State<bool> focused = false;
     Element body() {
         if (editor->renaming != id) {
-            return Text(name, std::nullopt, level).LineLimit(1).ContentShape().OnTapGesture([editor = editor, id = id, written = written, focused = focused, name = name] {
+            // The press is the row's too, which it selects.
+            return Text(name, std::nullopt, level).LineLimit(1).ContentShape().SimultaneousGesture(TapGesture(2).OnEnded([editor = editor, id = id, written = written, focused = focused, name = name](const DragValue&) {
                 if (id == editor->Document().icon.id) return;
                 written = name, focused = true;
                 editor->renaming = id;
                 editor->Look([](Viewer&) {});
-            }, 2);
+            }));
         }
         const auto commit = [editor = editor, id = id, written = written] {
             if (editor->renaming == id) editor->Rename(id, *written);

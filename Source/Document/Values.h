@@ -40,6 +40,9 @@ struct Orientation {
     bool operator==(const Orientation&) const = default;
 };
 
+// A gradient's without one of its own.
+inline constexpr Orientation kDownward{{0.5, 0.0}, {0.5, 1.0}};
+
 struct Fill {
     FillKind kind = FillKind::Automatic;
     std::vector<IconColor> colors;   // one for a solid and an automatic gradient, the ramp for a linear one

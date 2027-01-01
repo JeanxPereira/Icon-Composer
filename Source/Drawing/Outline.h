@@ -5,6 +5,7 @@
 #include "Drawing/IconPicture.h"
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -31,5 +32,11 @@ struct Outline {
 inline constexpr int OutlineSide = 1024;
 IconDocument AssetAlone(const std::string& name, const Picture& bytes, double scale = 1.0);
 Outline OutlineOf(const IconPicture& picture);
+
+// The size of an SVG's own canvas in its units: its viewBox's, else its width and height. None for another picture.
+struct ArtSize {
+    double width{}, height{};
+};
+std::optional<ArtSize> SvgSizeOf(const Picture& bytes);
 
 } // namespace IconComposer

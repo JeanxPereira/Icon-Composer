@@ -1,6 +1,7 @@
 #include "Editor/Export.h"
 
 #include "Editor/Program.h"
+#include "Editor/Settings.h"
 #include "Editor/Views.h"
 
 #include <Glassier/Components/GroupedForm.h>
@@ -67,6 +68,21 @@ std::vector<PointSize> SizesOf(Idiom platform, bool shared) {
     if (platform == Idiom::IOS || (shared && platform == Idiom::MacOS)) sizes.insert(sizes.end(), std::begin(kIOS), std::end(kIOS));
     if (platform == Idiom::MacOS || (shared && platform == Idiom::IOS)) sizes.insert(sizes.end(), std::begin(kMac), std::end(kMac));
     std::ranges::sort(sizes, std::greater(), &PointSize::points);
+    return sizes;
+}
+
+std::string KeyOf(Idiom platform, bool shared) { return shared && platform != Idiom::WatchOS ? "square" : NameOf(platform); }
+
+std::vector<double> EffectiveSizes(Idiom platform, bool shared) {
+    std::vector<double> sizes;
+    for (const PointSize& size : SizesOf(platform, shared)) sizes.push_back(size.points);
+    const auto& choices = Settings::Get().sizes;
+    if (const auto choice = choices.find(KeyOf(platform, shared)); choice != choices.end()) {
+        std::erase_if(sizes, [&](double size) { return std::ranges::contains(choice->second.deleted, size); });
+        for (const double size : choice->second.custom)
+            if (!std::ranges::contains(sizes, size)) sizes.push_back(size);
+        std::ranges::sort(sizes, std::greater());
+    }
     return sizes;
 }
 

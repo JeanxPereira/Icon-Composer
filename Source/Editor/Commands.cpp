@@ -1,11 +1,14 @@
 #include "Editor/Commands.h"
 
 #include "Editor/Export.h"
+#include "Editor/Geometry.h"
 #include "Editor/Program.h"
+#include "Editor/Settings.h"
 
 #include <Glassier/Components/WindowActions.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -33,7 +36,7 @@ MenuItem Item(std::string title, std::string symbol, std::optional<KeyboardShort
 }
 
 struct Parts {
-    Items create, save, exports, undo, pasteboard, sizes, zoom, sidebar, arrange, quit, help;
+    Items create, save, exports, undo, pasteboard, sizes, strip, zoom, sidebar, arrange, quit, help;
 };
 
 bool HasMembers(const Editor& editor) { return editor.Kind() != SelectionKind::None && editor.Kind() != SelectionKind::Icon; }
@@ -65,7 +68,12 @@ Items ArrangeItems(const Desk& desk) {
             distribute("Distribute Horizontal Space", "distribute.horizontal"_symbol, true, false),
             distribute("Distribute Horizontal Centers", "distribute.horizontal.center"_symbol, true, true),
             distribute("Distribute Vertical Space", "distribute.vertical"_symbol, false, false),
-            distribute("Distribute Vertical Centers", "distribute.vertical.center"_symbol, false, true)};
+            distribute("Distribute Vertical Centers", "distribute.vertical.center"_symbol, false, true),
+            MenuItem::Separator(),
+            {.title = "Snap to Guides", .checked = Settings::Get().snapsToGuides, .shortcut = KeyboardShortcut{Key::G, Command | Option}, .action = [editor] {
+                 Settings::Get().snapsToGuides = !Settings::Get().snapsToGuides;
+                 Settings::Get().Keep(), editor->Tell();
+             }}};
 }
 
 Parts PartsOf(const Desk& desk) {
@@ -97,7 +105,8 @@ Parts PartsOf(const Desk& desk) {
                         MenuItem::Separator(),
                         Item("Copy Icon as Image", "photo"_symbol, KeyboardShortcut{Key::C, Command | Shift}, program && !editor->Platforms().empty(), [desk] { CopyIconAsImage(desk); })};
 
-    parts.sizes = SizeMenu(editor);
+    parts.sizes = {{.title = "Size", .submenu = SizeMenu(editor)}, {.title = "Scale", .submenu = ScaleMenu(editor, true)}};
+    parts.strip = {Item(Settings::Get().showsPreviewStrip ? "Hide Preview Strip" : "Show Preview Strip", "", {}, !editor->Platforms().empty(), [editor] { TogglePreviewStrip(*editor); })};
     const auto effects = [&](const char* title, RenderMode mode) { return MenuItem{.title = title, .checked = editor->viewer.mode == mode, .action = [editor, mode] { editor->Look([mode](Viewer& viewer) { viewer.mode = mode; }); }}; };
     parts.zoom = {Item("Zoom In", "plus.magnifyingglass"_symbol, KeyboardShortcut{Key::Plus}, editor->viewer.zoom < 8.0, [editor] { editor->ZoomBy(1); }),
                   Item("Zoom Out", "minus.magnifyingglass"_symbol, KeyboardShortcut{Key::Minus}, editor->viewer.zoom > 0.25, [editor] { editor->ZoomBy(-1); }),
@@ -135,7 +144,7 @@ Glassier::App::Commands CommandsOf(const Desk& desk) {
     return {.menus = {{"Arrange", std::move(parts.arrange)}},
             .groups = {in(CommandPlacement::AppTermination, std::move(parts.quit)), in(CommandPlacement::NewItem, std::move(parts.create)), in(CommandPlacement::SaveItem, std::move(parts.save)),
                        in(CommandPlacement::ImportExport, std::move(parts.exports)), in(CommandPlacement::UndoRedo, std::move(parts.undo)), in(CommandPlacement::Pasteboard, std::move(parts.pasteboard)),
-                       in(CommandPlacement::Toolbar, Joined({{{.title = "Size", .submenu = std::move(parts.sizes)}}, std::move(parts.zoom)})), in(CommandPlacement::Sidebar, std::move(parts.sidebar)),
+                       in(CommandPlacement::Toolbar, Joined({std::move(parts.sizes), std::move(parts.strip), std::move(parts.zoom)})), in(CommandPlacement::Sidebar, std::move(parts.sidebar)),
                        in(CommandPlacement::Help, std::move(parts.help))}};
 }
 
@@ -143,7 +152,7 @@ std::vector<MenuItem> EveryMenu(const Desk& desk) {
     Parts parts = PartsOf(desk);
     return {{.title = "File", .submenu = Joined({std::move(parts.create), std::move(parts.save), std::move(parts.exports)})},
             {.title = "Edit", .submenu = Joined({std::move(parts.undo), std::move(parts.pasteboard)})},
-            {.title = "View", .submenu = Joined({{{.title = "Size", .submenu = std::move(parts.sizes)}}, std::move(parts.zoom), std::move(parts.sidebar)})},
+            {.title = "View", .submenu = Joined({std::move(parts.sizes), std::move(parts.strip), std::move(parts.zoom), std::move(parts.sidebar)})},
             {.title = "Arrange", .submenu = std::move(parts.arrange)},
             MenuItem::Separator(),
             std::move(parts.help.front()),
@@ -168,32 +177,52 @@ std::vector<MenuItem> MemberMenu(const Desk& desk, bool canvas) {
 
 std::vector<MenuItem> SizeMenu(const Shared& editor) {
     const Viewer& viewer = editor->viewer;
-    Items items{MenuItem::Header("Size"), {.title = "Full size", .checked = viewer.previewSize == 0.0, .action = [editor] { editor->Look([](Viewer& changed) { changed.previewSize = 0.0, changed.previewScale = 1; }); }}};
-    int least = 1, most = 1;
-    for (const PointSize& size : SizesOf(viewer.platform, editor->SharedSquares())) {
-        if (size.points == viewer.previewSize) least = size.least, most = size.most;
-        items.push_back({.title = Number(size.points) + " pt", .checked = size.points == viewer.previewSize, .action = [editor, size] {
-                             editor->Look([size](Viewer& changed) { changed.previewSize = size.points, changed.previewScale = std::clamp(changed.previewScale, size.least, size.most); });
-                         }});
-    }
+    Items items{{.title = "Full size", .checked = viewer.previewSize == 0.0, .action = [editor] { editor->Look([](Viewer& changed) { changed.previewSize = 0.0; }); }}, MenuItem::Separator()};
+    for (const double points : EffectiveSizes(viewer.platform, editor->SharedSquares()))
+        items.push_back({.title = Number(points) + "pt", .checked = points == viewer.previewSize, .action = [editor, points] { editor->Look([points](Viewer& changed) { changed.previewSize = points; }); }});
     items.push_back(MenuItem::Separator());
-    items.push_back(MenuItem::Header("Scale"));
-    for (int scale = 1; scale <= 3; ++scale)
-        items.push_back({.title = "@" + std::to_string(scale) + "x", .enabled = scale >= least && scale <= most, .checked = scale == viewer.previewScale, .action = [editor, scale] { editor->Look([scale](Viewer& changed) { changed.previewScale = scale; }); }});
+    items.push_back({.title = "Customize\u2026", .action = [editor] { editor->asking = Question::Sizes, editor->Tell(); }});
     return items;
+}
+
+std::vector<MenuItem> ScaleMenu(const Shared& editor, bool keys) {
+    constexpr Key kKeys[] = {Key::Digit1, Key::Digit2, Key::Digit3};
+    Items items;
+    for (int scale = 1; scale <= 3; ++scale)
+        items.push_back({.title = "@" + std::to_string(scale) + "x", .checked = scale == editor->viewer.previewScale, .shortcut = keys ? std::optional(KeyboardShortcut{kKeys[scale - 1]}) : std::nullopt,
+                         .action = [editor, scale] { editor->Look([scale](Viewer& changed) { changed.previewScale = scale; }); }});
+    return items;
+}
+
+void TogglePreviewStrip(Editor& editor) {
+    Settings::Get().showsPreviewStrip = !Settings::Get().showsPreviewStrip;
+    Settings::Get().Keep(), editor.Tell();
 }
 
 bool TakeKey(const Desk& desk, Key key, Glassier::Runtime::KeyPhase phase, KeyModifiers held) {
     Editor& editor = *desk.editor;
-    if (phase == Glassier::Runtime::KeyPhase::Up || held.control || held.option || held.system) return false;
+    const bool arrow = key == Key::Left || key == Key::Right || key == Key::Up || key == Key::Down;
+    if (phase == Glassier::Runtime::KeyPhase::Up) {
+        // The guides stay as long as another press of the key may take, at the system's usual pace of 0.25 and 0.03 of a second.
+        constexpr std::chrono::milliseconds kStay{375};
+        if (arrow && !editor.guides.empty()) editor.ShowGuides(editor.guides, kStay);
+        return false;
+    }
+    if (held.control || held.option || held.system) return false;
     if (key == Key::Escape && editor.outlined) return editor.outlined = false, editor.Tell(), true;
     if (!HasMembers(editor)) return false;
     const double step = held.shift ? 10.0 : 1.0;
+    const auto move = [&](Glassier::Point by) {
+        editor.MoveBy(by);
+        const std::optional<Moving> moving = MovingOf(desk);
+        editor.ShowGuides(moving ? GuidesOf(moving->frame, moving->targets) : std::vector<Guide>(), std::chrono::minutes(1));
+        return true;
+    };
     switch (key) {
-        case Key::Left: return editor.MoveBy({-step, 0.0}), true;
-        case Key::Right: return editor.MoveBy({step, 0.0}), true;
-        case Key::Up: return editor.MoveBy({0.0, -step}), true;
-        case Key::Down: return editor.MoveBy({0.0, step}), true;
+        case Key::Left: return move({-step, 0.0});
+        case Key::Right: return move({step, 0.0});
+        case Key::Up: return move({0.0, -step});
+        case Key::Down: return move({0.0, step});
         case Key::Backspace:
         case Key::Delete: return editor.RemoveSelected(), true;
         default: return false;

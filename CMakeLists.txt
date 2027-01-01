@@ -48,19 +48,26 @@ glassier_target_warnings(IconDrawing)
 # The window of a document.
 add_library(IconEditor STATIC
     Source/Editor/Backgrounds.cpp
+    Source/Editor/CanvasMarks.cpp
     Source/Editor/Colors.cpp
     Source/Editor/Commands.cpp
     Source/Editor/Editor.cpp
     Source/Editor/EditorWindow.cpp
     Source/Editor/Export.cpp
+    Source/Editor/FillColors.cpp
+    Source/Editor/Geometry.cpp
+    Source/Editor/Guides.cpp
     Source/Editor/IconCanvas.cpp
     Source/Editor/Inspector.cpp
     Source/Editor/LayerSidebar.cpp
     Source/Editor/Open.cpp
     Source/Editor/Pictures.cpp
+    Source/Editor/PreviewStrip.cpp
     Source/Editor/Program.cpp
     Source/Editor/RenditionBar.cpp
     Source/Editor/Rows.cpp
+    Source/Editor/Settings.cpp
+    Source/Editor/SizesSheet.cpp
     Source/Editor/Toolbar.cpp)
 target_link_libraries(IconEditor PUBLIC IconDrawing GlassierApp)
 glassier_target_warnings(IconEditor)

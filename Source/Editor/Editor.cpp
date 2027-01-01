@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <condition_variable>
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <mutex>
 #include <utility>
 
 namespace IconComposer {
@@ -160,9 +162,21 @@ void Editor::Look(const std::function<void(Viewer&)>& change) {
 }
 
 void Editor::Edit(std::string_view name, const std::function<void(IconDocument&)>& edit, std::uint64_t gesture) {
+    if (gesture == 0) steady_.reset();
+    else if (!steady_) steady_.emplace(Document(), history.Version());
     history.Edit(name, edit, gesture);
     if (const std::vector<Idiom> platforms = Platforms(); !platforms.empty() && !std::ranges::contains(platforms, viewer.platform)) viewer.platform = platforms.front();
     Tell();
+}
+
+void Editor::EndGesture() {
+    if (!steady_) return;
+    steady_.reset();
+    Tell();
+}
+
+std::pair<const IconDocument*, std::uint64_t> Editor::Steady() const {
+    return steady_ ? std::pair(&steady_->first, steady_->second) : std::pair(&Document(), history.Version());
 }
 
 void Editor::Undo() {
@@ -320,6 +334,21 @@ void Editor::MoveBy(Glassier::Point by, std::uint64_t gesture, std::string_view 
     for (const Member* const member : Selected())
         if (!IsLayer(member->id) || !selection.contains(Document().ParentOf(member->id)->id)) moves.emplace_back(member->id, by);
     PlaceBy(moves, name, gesture);
+}
+
+std::vector<Guide> Editor::Guides() const { return guidesEnd_ && std::chrono::steady_clock::now() >= *guidesEnd_ ? std::vector<Guide>() : guides; }
+
+void Editor::ShowGuides(std::vector<Guide> shown, std::chrono::milliseconds lasts) {
+    guides = std::move(shown), guidesAway_ = {};
+    guidesEnd_ = std::chrono::steady_clock::now() + lasts;
+    if (!guides.empty())
+        guidesAway_ = std::jthread([tell = changed, end = *guidesEnd_](const std::stop_token& stop) {
+            std::mutex mutex;
+            std::unique_lock lock(mutex);
+            std::condition_variable_any().wait_until(lock, stop, end, [] { return false; });
+            if (!stop.stop_requested() && tell) tell();
+        });
+    Tell();
 }
 
 void Editor::Align(const std::vector<Placed>& placed, bool across, double part, std::string_view name) {

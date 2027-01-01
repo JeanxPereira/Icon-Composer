@@ -1,9 +1,13 @@
 #include "Drawing/Outline.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <span>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace IconComposer {
@@ -189,6 +193,36 @@ std::vector<std::vector<Outline::Point>> Outline::Around(double away) const {
         lines.push_back(Simplified(line, 0.2));
     }
     return lines;
+}
+
+std::optional<ArtSize> SvgSizeOf(const Picture& bytes) {
+    if (!bytes) return std::nullopt;
+    std::string_view text(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+    const std::size_t root = text.find("<svg");
+    if (root == std::string_view::npos) return std::nullopt;
+    text = text.substr(root, text.find('>', root) - root);
+    // The numbers of an attribute of the root.
+    const auto numbers = [&](std::string_view name) {
+        std::vector<double> read;
+        for (std::size_t at = text.find(name); at != std::string_view::npos; at = text.find(name, at + 1)) {
+            const std::size_t open = text.find_first_not_of(" \t\r\n", at + name.size());
+            if (!std::isspace(static_cast<unsigned char>(text[at - 1])) || open == std::string_view::npos || text[open] != '=') continue;
+            const std::size_t quote = text.find_first_of("\"'", open);
+            if (quote == std::string_view::npos) break;
+            const std::string held(text.substr(quote + 1, text.find(text[quote], quote + 1) - quote - 1));
+            for (const char* next = held.c_str(); *next != 0;) {
+                char* end = nullptr;
+                const double value = std::strtod(next, &end);
+                if (end == next) ++next;
+                else read.push_back(value), next = end;
+            }
+            break;
+        }
+        return read;
+    };
+    if (const std::vector<double> box = numbers("viewBox"); box.size() == 4 && box[2] > 0.0 && box[3] > 0.0) return ArtSize{box[2], box[3]};
+    const std::vector<double> width = numbers("width"), height = numbers("height");
+    return !width.empty() && !height.empty() && width.front() > 0.0 && height.front() > 0.0 ? std::optional(ArtSize{width.front(), height.front()}) : std::nullopt;
 }
 
 } // namespace IconComposer

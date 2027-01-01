@@ -5,10 +5,12 @@
 
 #include "Document/History.h"
 #include "Drawing/IconPicture.h"
+#include "Editor/Guides.h"
 
 #include <Glassier/Types.h>
 
 #include <array>
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -16,6 +18,8 @@
 #include <set>
 #include <span>
 #include <string>
+#include <thread>
+#include <utility>
 #include <vector>
 
 namespace IconComposer {
@@ -45,7 +49,7 @@ enum class SlotComponent { Idiom, Appearance };
 enum class SelectionKind { None, Layers, Groups, Mixed, Icon };
 
 // What the window asks the person over its canvas.
-enum class Question { None, Unsaved, Failed, Export };
+enum class Question { None, Unsaved, Failed, Export, Sizes };
 
 // A member's frame on the canvas of 1024.
 struct Placed {
@@ -77,6 +81,9 @@ public:
     // One step of the history. The edits of a gesture have its number (NewGesture).
     void Edit(std::string_view name, const std::function<void(IconDocument&)>& edit, std::uint64_t gesture = 0);
     std::uint64_t NewGesture() { return ++gestures_; }
+    void EndGesture();
+    // The document for what need not follow a gesture: as it was before it, until it ends. And its number.
+    std::pair<const IconDocument*, std::uint64_t> Steady() const;
     void Undo();
     void Redo();
     // Sets `property` of every member selected at `slot`; none takes it out.
@@ -143,6 +150,10 @@ public:
     double side = 0.0;
     std::optional<Glassier::Point> pointer;
     bool outlined = false;   // the selection has its lines on the canvas, until Escape
+    std::vector<Guide> guides;   // what the thing that is moved is in line with
+    // Those that show now; after ShowGuides, for that long and no longer.
+    std::vector<Guide> Guides() const;
+    void ShowGuides(std::vector<Guide> shown, std::chrono::milliseconds lasts);
     Question asking = Question::None;
     std::string failure;
     int exported = 0, exporting = 0;   // pictures written, of how many; 0 when none are
@@ -152,6 +163,9 @@ private:
     // The group a layer is put in, and before which of its layers; none without groups.
     std::pair<std::optional<MemberId>, std::size_t> PlaceForLayers() const;
     std::uint64_t gestures_ = 0;
+    std::optional<std::pair<IconDocument, std::uint64_t>> steady_;
+    std::optional<std::chrono::steady_clock::time_point> guidesEnd_;
+    std::jthread guidesAway_;   // tells the window when they go
 };
 
 // "iOS", "Default" and the like: a slot's name for a person.

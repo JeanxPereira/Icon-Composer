@@ -18,6 +18,9 @@ struct PointSize {
 };
 // What a platform draws its icons at, the largest first; with `shared` those of iOS and macOS together.
 std::vector<PointSize> SizesOf(Idiom platform, bool shared);
+// The name the person's choice of them is kept under, and the sizes with it.
+std::string KeyOf(Idiom platform, bool shared);
+std::vector<double> EffectiveSizes(Idiom platform, bool shared);
 // "83.5", "20".
 std::string Number(double value);
 std::string NameOf(Rendition rendition);

@@ -22,5 +22,8 @@ std::vector<UI::MenuItem> SizeMenu(const std::shared_ptr<Editor>& editor);
 bool TakeKey(const Desk& desk, Glassier::Runtime::Key key, Glassier::Runtime::KeyPhase phase, Glassier::Runtime::KeyModifiers held);
 // The wheel over the canvas: the icon goes with it, and with Command its size.
 bool TakeWheel(const Desk& desk, const Glassier::Runtime::ScrollEvent& event);
+// Those of the scales, in the menus with their keys.
+std::vector<UI::MenuItem> ScaleMenu(const std::shared_ptr<Editor>& editor, bool keys);
+void TogglePreviewStrip(Editor& editor);
 
 } // namespace IconComposer

@@ -1,4 +1,5 @@
 #include "Editor/Colors.h"
+#include "Editor/FillColors.h"
 #include "Editor/Rows.h"
 
 #include <algorithm>
@@ -14,6 +15,7 @@ using namespace Glassier::UI;
 using Glassier::Components::FormRowSpec;
 using Glassier::Components::FormSectionSpec;
 using Glassier::Components::HierarchicalLevel;
+using Glassier::Runtime::EdgeInsets;
 
 namespace {
 
@@ -49,6 +51,20 @@ constexpr Choice<ShadowKind> kShadows[] = {{"Automatic", ShadowKind::Automatic},
 constexpr Shadow kShadow{ShadowKind::Neutral, 0.5};
 constexpr Translucency kTranslucency{true, 0.3};
 constexpr double kBlur = 0.5;   // the strength a blur is turned on with
+
+// The two colours of a gradient, and what exchanges them while the pointer is over them.
+struct ColorPair {
+    Element first, second;
+    std::function<void()> flip;
+    State<bool> over = false;
+    Element body() {
+        Element both = VStack(Trailing, 8.0, first, second);
+        if (*over)
+            both = std::move(both).Overlay(PlainButton(SymbolImage("arrow.up.arrow.down"_symbol, std::nullopt, HierarchicalLevel::Secondary).ContentShape(), flip).Help("Flip Gradient Colors").AccessibilityLabel("Flip Gradient Colors").Offset(-12.0, 0.0),
+                                           Glassier::Runtime::Alignment::Leading());
+        return std::move(both).Padding(EdgeInsets{0.0, 16.0, 0.0, 0.0}).ContentShape().OnHover([over = over](bool now) { over = now; });
+    }
+};
 
 struct Rows {
     Desk desk;
@@ -108,29 +124,31 @@ struct Rows {
                 editor->Set("Change Fill", "fill", slot, Written(fill));
             });
         };
-        const auto colors = [*this](Slot slot) -> std::optional<Element> {
+        const auto colors = [*this, background](Slot slot) -> std::optional<Element> {
             const Shared<Fill> now = SharedValue(*editor, "fill", slot, Fill{});
             if (now.mixed || now.value.colors.empty()) return std::nullopt;
-            const auto well = [&](std::size_t index) {
-                const Fill fill = now.value;
-                return ColorPicker(Binding<Glassier::Color>([color = ToColor(fill.colors[index])] { return color; }, [editor = editor, slot, fill, index](Glassier::Color color) {
-                    Fill next = fill;
-                    next.colors[index] = ToIconColor(color);
-                    editor->Set("Change Fill Color", "fill", slot, Written(next));
-                }));
+            const Fill fill = now.value;
+            const auto write = [editor = editor, slot](const Fill& next, std::uint64_t gesture) { editor->Set("Change Fill Color", "fill", slot, Written(next), gesture); };
+            const auto well = [&](const IconColor& color, std::function<Fill(const IconColor&)> with) {
+                return FillColorWell{.editor = editor, .color = color, .set = [write, with = std::move(with)](const IconColor& next, std::uint64_t gesture) { write(with(next), gesture); }, .opacity = !background};
             };
-            if (now.value.kind == FillKind::Solid) return well(0);
-            const auto write = [editor = editor, slot](std::string name, Fill fill) { return [=] { editor->Set(name, "fill", slot, Written(fill)); }; };
-            if (now.value.kind == FillKind::AutomaticGradient) {
-                Fill own = now.value;
-                own.kind = FillKind::LinearGradient, own.colors.push_back(own.colors.front());
-                return HStack(Center, 8.0, well(0), PushButton("Auto", write("Change Fill Color", own)).ControlSize(Small).Help("Choose the second colour"));
-            }
-            Fill flipped = now.value, automatic = now.value;
+            const auto replaced = [fill](std::size_t index) {
+                return [fill, index](const IconColor& color) {
+                    Fill next = fill;
+                    return next.colors[index] = color, next;
+                };
+            };
+            if (fill.kind == FillKind::Solid) return Element(well(fill.colors.front(), replaced(0)));
+            // A gradient has two: the second of an automatic one is made from the first, until it is chosen.
+            const bool automatic = fill.kind == FillKind::AutomaticGradient;
+            const Fill pair = automatic ? PairOf(fill.colors.front()) : fill;
+            FillColorWell second = automatic ? well(pair.colors.front(), [pair](const IconColor& color) { return Fill{FillKind::LinearGradient, {pair.colors.back(), color}, Orientation{pair.orientation->stop, pair.orientation->start}}; })
+                                             : well(fill.colors.back(), replaced(fill.colors.size() - 1));
+            if (automatic) second.word = "Auto";
+            second.automatic = FillColorWell::Automatic{[write, own = fill.colors.front()] { write(Fill{FillKind::AutomaticGradient, {own}, std::nullopt}, 0); }, !automatic};
+            Fill flipped = pair;
             std::ranges::reverse(flipped.colors);
-            automatic.kind = FillKind::AutomaticGradient, automatic.colors.resize(1);
-            return HStack(Center, 8.0, PlainButton(SymbolImage("arrow.up.arrow.down"_symbol, std::nullopt, HierarchicalLevel::Secondary), write("Flip Gradient", flipped)).Help("Flip Gradient Colors"), well(0),
-                          well(now.value.colors.size() - 1).ContextMenu({{.title = "Use Automatic Color", .action = write("Change Fill Color", automatic)}}));
+            return Element(ColorPair{Element(well(fill.colors.front(), replaced(0))), Element(std::move(second)), [editor = editor, slot, flipped] { editor->Set("Flip Gradient", "fill", slot, Written(flipped)); }});
         };
         if (background && AppearanceOf(editor->viewer.rendition) == Appearance::Tinted) return FormCellRow(Text("The background layer cannot be edited in Mono mode.", std::nullopt, HierarchicalLevel::Secondary));
         return Row("Fill", "custom.image.fill", "fill", SlotComponent::Appearance, focused, kind, colors);
@@ -240,7 +258,7 @@ struct Rows {
                                  if (*gesture == 0) gesture = editor->NewGesture();
                                  set(std::clamp((drag.location.x / kWidth - 0.5) * 2.0, -1.0, 1.0), std::clamp(1.0 - drag.location.y / kHeight, 0.0, 1.0), *gesture);
                              })
-                             .OnEnded([gesture = gesture](const DragValue&) { gesture = std::uint64_t{0}; }));
+                             .OnEnded([editor = editor, gesture = gesture](const DragValue&) { gesture = std::uint64_t{0}, editor->EndGesture(); }));
         }
     };
 

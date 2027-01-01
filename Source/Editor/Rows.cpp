@@ -83,10 +83,10 @@ Element NumberField::body() {
                             .OnKeyPress(Key::Down, step(-1.0)));
     } else {
         parts.push_back(Spacer(0.0));
-        parts.push_back(mixed ? Text("Multiple", 11.0, HierarchicalLevel::Secondary) : Text(Shown(value)).LineLimit(1));
+        parts.push_back(mixed ? Text("Multiple", 11.0, HierarchicalLevel::Secondary).LineLimit(1) : Text(Shown(value)).LineLimit(1));
     }
     if (!unit.empty() && !mixed) parts.push_back(Text(unit, 10.0, HierarchicalLevel::Secondary));
-    Element field = HStack(Glassier::Runtime::HStackOptions{Center, 6.0}, std::move(parts))
+    Element field = HStack(Glassier::Runtime::HStackOptions{Center, mixed ? 2.0 : 6.0}, std::move(parts))
                         .Padding(EdgeInsets{2.0, 4.0, 2.0, 4.0})
                         .Frame({.width = kFieldWidth})
                         .Background(Shape(ShapeKind::RoundedRectangle, *focused ? Glassier::Components::TextFieldBackgroundColor(appearance) : Glassier::Components::SystemFillColor(HierarchicalLevel::Tertiary, appearance), kFieldCorner));
@@ -112,7 +112,7 @@ Element NumberField::body() {
                          dragged = along, before = next;
                          put(next, *gesture);
                      })
-                     .OnEnded([gesture = gesture](const DragValue&) { gesture = std::uint64_t{0}; }))
+                     .OnEnded([gesture = gesture, editor = editor](const DragValue&) { gesture = std::uint64_t{0}, editor->EndGesture(); }))
         .AccessibilityHint("Drag or use arrow keys to adjust. Hold Shift with arrow keys for larger increments.");
 }
 

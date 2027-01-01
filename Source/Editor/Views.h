@@ -9,12 +9,17 @@
 #include <Glassier/UI.h>
 
 #include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
 
 namespace IconComposer {
 
 namespace UI = Glassier::UI;
 
-struct Actions;   // Program.h
+struct Actions;      // Program.h
+struct CanvasDrag;   // Geometry.h
 
 // What every view of the window is given.
 struct Desk {
@@ -41,8 +46,7 @@ struct LayerSidebar {
 // The icon at the size and in the look chosen, over the background.
 struct IconCanvas {
     Desk desk;
-    UI::State<std::uint64_t> gesture = std::uint64_t{0};             // the move's, 0 without one
-    UI::State<Glassier::Point> moved = Glassier::Point{};            // how far it has gone
+    UI::State<std::shared_ptr<CanvasDrag>> drag = std::shared_ptr<CanvasDrag>();   // null without one
     UI::State<std::optional<Glassier::Rect>> marquee = std::optional<Glassier::Rect>();
     UI::Element body();
 };
@@ -67,10 +71,22 @@ struct ExportSheet {
     UI::Element body();
 };
 
-// The frames on the canvas of the members selected, those whose shapes are there.
-std::vector<Placed> FramesOf(const Desk& desk);
 // Puts a picture behind the icon.
 void ShowBackground(Editor& editor, const Backgrounds& backgrounds, const std::filesystem::path& file);
+// The sizes the previews of the platform have.
+struct SizesSheet {
+    struct Row {
+        std::string id, text;
+        bool operator==(const Row&) const = default;
+    };
+    Desk desk;
+    UI::State<std::vector<Row>> rows = std::vector<Row>();
+    UI::State<std::set<std::string>> chosen = std::set<std::string>();
+    UI::State<std::string> editing = std::string();   // the row whose size is typed
+    UI::State<int> made = 0;                          // rows, ever
+    UI::Element body();
+};
+
 // The toolbar's items over the canvas.
 std::vector<UI::WindowToolbarItem> CanvasToolbar(const Desk& desk);
 // The two buttons of the inspector's panes.

@@ -1,5 +1,6 @@
 #include "Editor/Commands.h"
 #include "Editor/Export.h"
+#include "Editor/Settings.h"
 #include "Editor/Views.h"
 
 #include <Glassier/Components/Button.h>
@@ -177,8 +178,18 @@ struct TitledMenu {
 
 WindowToolbarItem SizeItem(const std::shared_ptr<Editor>& editor) {
     const Viewer& viewer = editor->viewer;
-    const std::string title = viewer.previewSize == 0.0 ? "Full size" : Number(viewer.previewSize) + "pt @" + std::to_string(viewer.previewScale) + "x";
-    return Item("size", 104.0, Element(TitledMenu{title, SizeMenu(editor), 100.0}).Help("Select preview size"));
+    return Item("size-and-scale", 156.0, HStack(Center, 0.0, Element(TitledMenu{viewer.previewSize == 0.0 ? "Full size" : Number(viewer.previewSize) + "pt", SizeMenu(editor), 100.0}).Help("Select preview size"), Line(),
+                                                 Element(TitledMenu{std::to_string(viewer.previewScale) + "x", ScaleMenu(editor, false), 54.0}).Help("Select preview scale")));
+}
+
+WindowToolbarItem StripItem(const std::shared_ptr<Editor>& editor) {
+    const bool on = Settings::Get().showsPreviewStrip;
+    const Glassier::Color accent = Glassier::Components::AccentColor(Env<Glassier::Components::AppearanceKey>());
+    Element symbol = on ? SymbolImage("squares.leading.rectangle.fill"_symbol, 15.0, Glassier::Color{1.0f, 1.0f, 1.0f, 1.0f}) : SymbolImage("squares.leading.rectangle"_symbol, 15.0);
+    return Item("preview-strip", 36.0, PlainButton(std::move(symbol).Frame({.width = 28.0, .height = 28.0}).Background(Shape(ShapeKind::Circle, on ? accent : Glassier::Color{})).ContentShape(), [editor] { TogglePreviewStrip(*editor); })
+                                           .Padding(4.0)
+                                           .AccessibilityLabel("Preview Strip")
+                                           .Help("Show or hide preview strip"));
 }
 
 WindowToolbarItem ZoomItem(const std::shared_ptr<Editor>& editor) {
@@ -192,7 +203,7 @@ WindowToolbarItem ZoomItem(const std::shared_ptr<Editor>& editor) {
 
 std::vector<WindowToolbarItem> CanvasToolbar(const Desk& desk) {
     const std::shared_ptr<Editor>& editor = desk.editor;
-    return {Item("menu", 36.0, Element(ProgramMenu{desk})), Item("design-generation", 106.0, GenerationPicker(editor)), Item("background", 80.0, Element(BackgroundChooser{editor, desk.backgrounds})), Item("grid", 60.0, Element(GridItem{editor})), SizeItem(editor), ZoomItem(editor)};
+    return {Item("menu", 36.0, Element(ProgramMenu{desk})), Item("design-generation", 106.0, GenerationPicker(editor)), Item("background", 80.0, Element(BackgroundChooser{editor, desk.backgrounds})), Item("grid", 60.0, Element(GridItem{editor})), StripItem(editor), SizeItem(editor), ZoomItem(editor)};
 }
 
 WindowToolbarItem InspectorToolbar(const Desk& desk) {
