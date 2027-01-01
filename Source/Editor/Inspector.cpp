@@ -50,8 +50,6 @@ constexpr Choice<SpecularHighlight> kSpeculars[] = {{"Off", SpecularHighlight::O
 constexpr Choice<ShadowKind> kShadows[] = {{"Automatic", ShadowKind::Automatic}, {"Neutral", ShadowKind::Neutral}, {"Chromatic", ShadowKind::LayerColor}, {"", {}}, {"Off", ShadowKind::None}};
 
 // What a group has where its document says nothing.
-constexpr Shadow kShadow{ShadowKind::Neutral, 0.5};
-constexpr Translucency kTranslucency{true, 0.3};
 constexpr double kBlur = 0.5;   // the strength a blur is turned on with
 
 // The height's own mark: the two arrows beside a ruler that stands.
@@ -202,8 +200,8 @@ struct Rows {
 
     FormRowSpec Translucent(bool focused) const {
         return Row("Translucency", "custom.image.translucency", "translucency", SlotComponent::Appearance, focused, [*this](Slot slot) {
-            const Shared<Translucency> now = SharedValue(*editor, "translucency", slot, kTranslucency);
-            return Amount({now.value.enabled, now.mixed}, {now.value.value, now.mixed}, kTranslucency.value, [editor = editor, slot](bool on, double value, std::uint64_t gesture) {
+            const Shared<Translucency> now = SharedValue(*editor, "translucency", slot, Translucency{});
+            return Amount({now.value.enabled, now.mixed}, {now.value.value, now.mixed}, Translucency{}.value, [editor = editor, slot](bool on, double value, std::uint64_t gesture) {
                 editor->Set("Change Translucency", "translucency", slot, Written(Translucency{on, value}), gesture);
             });
         });
@@ -211,10 +209,10 @@ struct Rows {
 
     FormRowSpec Shadowed(bool focused) const {
         return Row("Shadow", "custom.image.shadow", "shadow", SlotComponent::Appearance, focused, [*this](Slot slot) {
-            const Shared<Shadow> now = SharedValue(*editor, "shadow", slot, kShadow);
+            const Shared<Shadow> now = SharedValue(*editor, "shadow", slot, Shadow{});
             const auto set = [editor = editor, slot](ShadowKind kind, double opacity, std::uint64_t gesture) { editor->Set("Change Shadow", "shadow", slot, Written(Shadow{kind, opacity}), gesture); };
             return HStack(Center, 8.0, Picker(kShadows, Shared<ShadowKind>{now.value.kind, now.mixed}, std::function([set, opacity = now.value.opacity](ShadowKind kind) { set(kind, opacity, 0); })),
-                          Percent({now.value.opacity, now.mixed}, kShadow.opacity, [set, kind = now.value.kind](double value, std::uint64_t gesture) { set(kind, value, gesture); }));
+                          Percent({now.value.opacity, now.mixed}, Shadow{}.opacity, [set, kind = now.value.kind](double value, std::uint64_t gesture) { set(kind, value, gesture); }));
         });
     }
 

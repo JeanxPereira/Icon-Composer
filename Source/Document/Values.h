@@ -50,9 +50,10 @@ struct Fill {
     bool operator==(const Fill&) const = default;
 };
 
+// What a group is that does not say: the same as a new one.
 struct Shadow {
-    ShadowKind kind = ShadowKind::Automatic;
-    double opacity{};
+    ShadowKind kind = ShadowKind::Neutral;
+    double opacity = 0.5;
     bool operator==(const Shadow&) const = default;
 };
 
@@ -63,8 +64,8 @@ struct Position {
 };
 
 struct Translucency {
-    bool enabled{};
-    double value{};
+    bool enabled = true;
+    double value = 0.3;
     bool operator==(const Translucency&) const = default;
 };
 
