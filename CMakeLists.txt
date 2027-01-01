@@ -21,17 +21,6 @@ if(NOT EXISTS "${GLASSIER_DIR}/CMakeLists.txt")
 endif()
 add_subdirectory("${GLASSIER_DIR}" Glassier EXCLUDE_FROM_ALL)
 
-# The renderer of before, for Source/Drawing alone.
-add_subdirectory(Previous/Source/IconComposerFoundation EXCLUDE_FROM_ALL)
-add_subdirectory(Previous/Source/CoreSVG EXCLUDE_FROM_ALL)
-add_subdirectory(Previous/Source/RenderBox EXCLUDE_FROM_ALL)
-if(WIN32)
-    # Its half floats (_Float16) are converted by the compiler's own library, which Clang does not link here by itself.
-    execute_process(COMMAND "${CMAKE_CXX_COMPILER}" -print-resource-dir OUTPUT_VARIABLE CLANG_RESOURCES OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
-    file(TO_CMAKE_PATH "${CLANG_RESOURCES}" CLANG_RESOURCES)
-    target_link_libraries(RenderBox PUBLIC "${CLANG_RESOURCES}/lib/windows/clang_rt.builtins-x86_64.lib")
-endif()
-
 # The .icon document: no window, no graphics card.
 add_library(IconDocument STATIC
     Source/Document/History.cpp
@@ -42,7 +31,7 @@ target_include_directories(IconDocument PUBLIC Source)
 glassier_target_warnings(IconDocument)
 
 add_library(IconDrawing STATIC Source/Drawing/IconPicture.cpp Source/Drawing/Outline.cpp)
-target_link_libraries(IconDrawing PUBLIC IconDocument PRIVATE RenderBox)
+target_link_libraries(IconDrawing PUBLIC IconDocument PRIVATE Glassier)
 glassier_target_warnings(IconDrawing)
 
 # The window of a document.
