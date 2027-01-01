@@ -191,4 +191,32 @@ Element PropertyRow::body() {
     return VStack(Glassier::Runtime::VStackOptions{Center, 0.0}, std::move(rows));
 }
 
+namespace {
+
+bool hasOwnSymbols = false;
+
+} // namespace
+
+void HasOwnSymbols(bool has) { hasOwnSymbols = has; }
+
+std::string OwnSymbol(std::string name) {
+    static const std::pair<std::string_view, std::string> kNearest[] = {
+        {"custom.image.fill", "paintbrush"_symbol},
+        {"custom.image.mode", "square.on.circle"_symbol},
+        {"custom.image.specular", "light.max"_symbol},
+        {"custom.image.blur", "aqi.medium"_symbol},
+        {"custom.image.translucency", "square.bottomhalf.filled"_symbol},
+        {"custom.image.shadow", "square.on.square"_symbol},
+        {"custom.image.refraction", "eyeglasses"_symbol},
+        {"effects", "sparkles"_symbol},
+        {"icon.grid", "grid"_symbol},
+        {"gauge.chart.lefthalf.righthalf", "gauge.with.dots.needle.50percent"_symbol},
+        {"custom.image.replace", "arrow.trianglehead.2.clockwise.rotate.90"_symbol},
+    };
+    if (!hasOwnSymbols)
+        for (const auto& [own, nearest] : kNearest)
+            if (own == name) return nearest;
+    return name;
+}
+
 } // namespace IconComposer

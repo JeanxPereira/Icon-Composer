@@ -69,4 +69,8 @@ struct PropertyRow {
     UI::Element body();
 };
 
+// A symbol of Icon Composer's own catalog or one the system keeps to itself, or the nearest of the public ones where that catalog is not there.
+std::string OwnSymbol(std::string name);
+void HasOwnSymbols(bool has);
+
 } // namespace IconComposer

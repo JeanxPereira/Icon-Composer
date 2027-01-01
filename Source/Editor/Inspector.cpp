@@ -77,7 +77,7 @@ struct Rows {
 
     // A property's row in a section.
     FormRowSpec Row(std::string title, std::string symbol, std::string property, SlotComponent component, bool focused, std::function<Element(Slot)> value, std::function<std::optional<Element>(Slot)> below = {}) const {
-        PropertyRow row{desk, std::move(title), std::move(symbol), std::move(property), component, focused, std::move(value), std::move(below)};
+        PropertyRow row{desk, std::move(title), OwnSymbol(std::move(symbol)), std::move(property), component, focused, std::move(value), std::move(below)};
         const std::string id = row.title + (focused ? ".focused" : ".all");
         return FormCellRow(Element(std::move(row)).Id(id));
     }
@@ -231,7 +231,7 @@ struct Rows {
             };
             const double strength = now.value.strength, depth = now.value.depth;
             Element fields = VStack(Trailing, 6.0,
-                                    Element(NumberField{.editor = editor, .value = strength * 100.0, .mixed = now.mixed, .unit = "%", .symbol = "gauge.chart.lefthalf.righthalf", .least = -100.0, .most = 100.0, .initial = 0.0,
+                                    Element(NumberField{.editor = editor, .value = strength * 100.0, .mixed = now.mixed, .unit = "%", .symbol = OwnSymbol("gauge.chart.lefthalf.righthalf"), .least = -100.0, .most = 100.0, .initial = 0.0,
                                                         .set = [set, depth](double value, std::uint64_t gesture) { set(value / 100.0, depth, gesture); }}).Help("Strength"),
                                     Element(NumberField{.editor = editor, .value = depth * 100.0, .mixed = now.mixed, .unit = "%", .least = 0.0, .most = 100.0, .initial = 50.0, .mark = HeightMark,
                                                         .set = [set, strength](double value, std::uint64_t gesture) { set(strength, value / 100.0, gesture); }}).Help("Height"));
@@ -315,7 +315,7 @@ struct Rows {
         Element body() {
             const Shared<std::string> now = SharedValue(*editor, "image-name", slot, std::string());
             const std::string title = now.mixed ? "Multiple Assets" : now.value.empty() ? "(none)" : now.value.size() > 22 ? now.value.substr(0, 9) + "\u2026" + now.value.substr(now.value.size() - 10) : now.value;
-            return MenuButton(title, {{.title = "Replace\u2026", .symbol = "custom.image.replace", .action = [importing = importing] { importing = true; }}})
+            return MenuButton(title, {{.title = "Replace\u2026", .symbol = OwnSymbol("custom.image.replace"), .action = [importing = importing] { importing = true; }}})
                 .FileImporter(importing, kPictures, [editor = editor, slot = slot](const std::vector<std::filesystem::path>& files) {
                     if (!files.empty()) editor->ReplaceImage(files.front(), slot);
                 });

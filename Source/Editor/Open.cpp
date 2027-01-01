@@ -1,6 +1,7 @@
 #include "Editor/Open.h"
 
 #include "Editor/Commands.h"
+#include "Editor/Rows.h"
 
 #include <Glassier/Symbol/SymbolCatalog.h>
 #include <GlassierApp/ViewWindow.h>
@@ -31,9 +32,10 @@ std::filesystem::path OwnBackgrounds() {
 
 Desk MakeDesk(IconDocument document, std::filesystem::path file, const std::filesystem::path& assets) {
     static const bool symbols = [&] {
+        // They are not macOS's: only a computer with Apple's Icon Composer beside the assets has them.
         std::string error;
         const bool added = Glassier::Symbol::AddProgramSymbols(assets / kResources / "Assets.car", &error);
-        if (!added) std::fprintf(stderr, "Icon Composer: its own symbols are not there: %s\n", error.c_str());
+        HasOwnSymbols(added);
         return added;
     }();
     static_cast<void>(symbols);

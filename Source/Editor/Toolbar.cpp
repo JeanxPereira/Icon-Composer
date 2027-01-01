@@ -1,3 +1,4 @@
+#include "Editor/Rows.h"
 #include "Editor/Commands.h"
 #include "Editor/Export.h"
 #include "Editor/Settings.h"
@@ -153,7 +154,7 @@ struct GridItem {
         const Glassier::Color accent = Glassier::Components::AccentColor(Env<Glassier::Components::AppearanceKey>());
         const auto style = [editor = editor](bool dark) { return [editor, dark] { editor->Look([dark](Viewer& changed) { changed.darkGrid = dark; }); }; };
         const std::vector<MenuItem> styles{{.title = "Light", .checked = !editor->viewer.darkGrid, .action = style(false)}, {.title = "Dark", .checked = editor->viewer.darkGrid, .action = style(true)}};
-        Element symbol = on ? SymbolImage("icon.grid", 15.0, Glassier::Color{1.0f, 1.0f, 1.0f, 1.0f}) : SymbolImage("icon.grid", 15.0);
+        Element symbol = on ? SymbolImage(OwnSymbol("icon.grid"), 15.0, Glassier::Color{1.0f, 1.0f, 1.0f, 1.0f}) : SymbolImage(OwnSymbol("icon.grid"), 15.0);
         return HStack(Center, 0.0, PlainButton(std::move(symbol).Frame({.width = 28.0, .height = 28.0}).Background(Shape(ShapeKind::Circle, on ? accent : Glassier::Color{})).ContentShape(),
                                                [editor = editor] { editor->Look([](Viewer& changed) { changed.grid = !changed.grid; }); })
                                        .AccessibilityLabel("Toggle Grid").AccessibilityValue(on ? "Grid visible" : "Grid hidden"), Line(),
